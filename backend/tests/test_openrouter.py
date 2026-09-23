@@ -10,7 +10,7 @@ REPLY = {"mappings": [{"field": "total_amount", "label": "Amount Due", "confiden
 
 
 def llm_with(handler) -> OpenRouterLLM:
-    llm = OpenRouterLLM(model="test/model", api_key="k")
+    llm = OpenRouterLLM(model="test/model", api_key="k", backoff=())
     llm.client = httpx.Client(transport=httpx.MockTransport(handler), headers=llm.client.headers)
     return llm
 
@@ -68,3 +68,38 @@ def test_no_key_means_no_proposer(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("TDQ_REMAP_DISABLED", raising=False)
     assert default_proposer() is None
+
+
+def test_rate_limit_is_retried():
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"retry-after": "0"}, json={"error": {"message": "slow"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(REPLY)}, "finish_reason": "stop"}]})
+
+    llm = llm_with(handler)
+    llm.backoff = (0,)
+    assert llm.complete("s", "u").summary == "Total relabelled"
+    assert len(calls) == 2
+
+
+def test_graph_retries_malformed_output():
+    from app.drift.remap import FieldMapping, GraphProposer, MalformedOutput, RemapContext
+
+    class Flaky:
+        model = "flaky"
+        n = 0
+
+        def complete(self, system, user):
+            self.n += 1
+            if self.n == 1:
+                raise MalformedOutput("bad json")
+            return RemapOutput(summary="ok", mappings=[
+                FieldMapping(field="total_amount", label="Total", confidence=1, reason="same label")])
+
+    ctx = RemapContext("invoice", [{"field": "total_amount"}], [{"label": "Total"}], [])
+    llm = Flaky()
+    res = GraphProposer(llm).propose(ctx)
+    assert llm.n == 2 and res.summary == "ok"

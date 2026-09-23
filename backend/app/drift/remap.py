@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol, TypedDict
 
@@ -30,6 +31,10 @@ DEFAULT_MODEL = "anthropic/claude-sonnet-5"  # any OpenRouter model id with stru
 
 class RemapError(RuntimeError):
     pass
+
+
+class MalformedOutput(RemapError):
+    """The model answered, but not in the required schema; worth another attempt."""
 
 
 # ------------------------------------------------------------------ context
@@ -159,14 +164,24 @@ class _State(TypedDict, total=False):
     output: RemapOutput | None
     errors: list[str]
     attempts: int
+    malformed: str | None
 
 
 def build_graph(llm: LLM):
     def propose(state: _State) -> _State:
         user = build_prompt(state["ctx"], state.get("errors") or None)
-        return {"output": llm.complete(SYSTEM, user), "attempts": state.get("attempts", 0) + 1}
+        attempts = state.get("attempts", 0) + 1
+        try:
+            return {"output": llm.complete(SYSTEM, user), "attempts": attempts}
+        except MalformedOutput as exc:
+            if attempts >= MAX_ATTEMPTS and state.get("output") is None:
+                raise
+            return {"attempts": attempts, "malformed": str(exc)[:300]}
 
     def check(state: _State) -> _State:
+        if state.get("malformed"):
+            return {"errors": ["your answer was not valid JSON for the required schema; return only that JSON"],
+                    "malformed": None}
         return {"errors": validate(state["ctx"], state["output"])}
 
     def route(state: _State) -> str:
@@ -188,7 +203,9 @@ class GraphProposer:
 
     def propose(self, ctx: RemapContext) -> RemapResult:
         state = self.graph.invoke({"ctx": ctx, "errors": [], "attempts": 0})
-        out: RemapOutput = state["output"]
+        out: RemapOutput | None = state.get("output")
+        if out is None:
+            raise MalformedOutput(f"no usable answer after {state['attempts']} attempts")
         errors = state["errors"]
         valid_labels = {o["label"] for o in ctx.observed}
         mapping = {
@@ -229,7 +246,8 @@ class OpenRouterLLM:
     the reply is validated with pydantic before it reaches the graph.
     """
 
-    def __init__(self, model: str | None = None, api_key: str | None = None, timeout: float = 120) -> None:
+    def __init__(self, model: str | None = None, api_key: str | None = None, timeout: float = 180,
+                 backoff: tuple[float, ...] = (5, 20, 60)) -> None:
         import httpx
 
         key = api_key or os.environ.get("OPENROUTER_API_KEY")
@@ -241,6 +259,7 @@ class OpenRouterLLM:
             "X-Title": "Template-Drift Quarantine",
         })
         self.schema = strict_schema(RemapOutput)
+        self.backoff = backoff
 
     def complete(self, system: str, user: str) -> RemapOutput:
         import httpx
@@ -251,13 +270,16 @@ class OpenRouterLLM:
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "remap", "strict": True, "schema": self.schema}},
             "provider": {"require_parameters": True},
-            "temperature": 0,
-            "max_tokens": 8000,
+            "max_tokens": int(os.environ.get("TDQ_REMAP_MAX_TOKENS", "4000")),
         }
-        try:
-            r = self.client.post(OPENROUTER_URL, json=body)
-        except httpx.HTTPError as exc:
-            raise RemapError(f"could not reach OpenRouter: {exc}") from exc
+        for wait in (*self.backoff, None):
+            try:
+                r = self.client.post(OPENROUTER_URL, json=body)
+            except httpx.HTTPError as exc:
+                raise RemapError(f"could not reach OpenRouter: {exc}") from exc
+            if r.status_code != 429 or wait is None:
+                break
+            time.sleep(float(r.headers.get("retry-after") or wait))
         if r.status_code == 401:
             raise RemapError("OpenRouter credentials invalid")
         if r.status_code == 402:
@@ -276,7 +298,7 @@ class OpenRouterLLM:
         try:
             return RemapOutput.model_validate_json(_strip_fences(content))
         except ValueError as exc:
-            raise RemapError(f"{self.model} returned output that does not fit the schema: {exc}") from exc
+            raise MalformedOutput(f"{self.model} returned output that does not fit the schema: {exc}") from exc
 
 
 def _strip_fences(text: str) -> str:

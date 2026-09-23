@@ -4,8 +4,8 @@
     "tagline": "Catch document layouts that drift, hold the document back, and propose a field remap for a human to approve.",
     "started_at": "2026-09-23T12:33:49Z"
   },
-  "focus": "OpenRouter + SQLite done; patent alignment reviewed. Waiting on OPENROUTER_API_KEY for the live remap run",
-  "updated_at": "2026-09-23T12:59:12Z",
+  "focus": "Patent readiness: prior-art search, then proving each claimed effect",
+  "updated_at": "2026-09-23T13:12:17Z",
   "phases": [
     {
       "id": "p0",
@@ -291,6 +291,62 @@
           "status": "todo",
           "note": "needs a live LLM run (OPENROUTER_API_KEY)",
           "updated_at": "2026-09-23T12:48:54Z"
+        }
+      ]
+    },
+    {
+      "id": "p8",
+      "title": "Patent readiness",
+      "summary": "Research, prove every claimed effect, draft the filing.",
+      "tasks": [
+        {
+          "id": "p8.1",
+          "title": "Prior-art search (patents, papers, products) and claim chart",
+          "status": "active",
+          "updated_at": "2026-09-23T13:08:57Z"
+        },
+        {
+          "id": "p8.2",
+          "title": "Live LLM remap accuracy and acceptance (OpenRouter)",
+          "status": "todo",
+          "updated_at": "2026-09-23T13:08:57Z"
+        },
+        {
+          "id": "p8.3",
+          "title": "Post-remap verification before release",
+          "status": "done",
+          "note": "patched values must pass kind, id-format, invariant and required-field checks; audited override with note",
+          "updated_at": "2026-09-23T13:12:17Z"
+        },
+        {
+          "id": "p8.4",
+          "title": "Independent drift corpus written by a different LLM",
+          "status": "todo",
+          "updated_at": "2026-09-23T13:08:57Z"
+        },
+        {
+          "id": "p8.5",
+          "title": "Second extractor style (regex anchors) to show extractor independence",
+          "status": "todo",
+          "updated_at": "2026-09-23T13:08:57Z"
+        },
+        {
+          "id": "p8.6",
+          "title": "Batch-level quarantine",
+          "status": "todo",
+          "updated_at": "2026-09-23T13:08:57Z"
+        },
+        {
+          "id": "p8.7",
+          "title": "Multi-seed statistics, detector trade-off curve and ablation",
+          "status": "todo",
+          "updated_at": "2026-09-23T13:08:57Z"
+        },
+        {
+          "id": "p8.8",
+          "title": "Draft specification and claims (India Form 2)",
+          "status": "todo",
+          "updated_at": "2026-09-23T13:08:57Z"
         }
       ]
     }
@@ -844,6 +900,66 @@
       "kind": "note",
       "message": "Confidence routing tops out at ~72% of docs with errors below a 0.99 threshold; the rest are label-reuse errors at full confidence. Residual misses: same-format date/count reuse",
       "phase": "p7"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "note",
+      "message": "Planned: Prior-art search (patents, papers, products) and claim chart",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "note",
+      "message": "Planned: Live LLM remap accuracy and acceptance (OpenRouter)",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "note",
+      "message": "Planned: Post-remap verification before release",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "note",
+      "message": "Planned: Independent drift corpus written by a different LLM",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "note",
+      "message": "Planned: Second extractor style (regex anchors) to show extractor independence",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "note",
+      "message": "Planned: Batch-level quarantine",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "note",
+      "message": "Planned: Multi-seed statistics, detector trade-off curve and ablation",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "note",
+      "message": "Planned: Draft specification and claims (India Form 2)",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:08:57Z",
+      "kind": "start",
+      "message": "Started: Prior-art search (patents, papers, products) and claim chart",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:12:17Z",
+      "kind": "done",
+      "message": "Finished: Post-remap verification before release — patched values must pass kind, id-format, invariant and required-field checks; audited override with note",
+      "phase": "p8"
     }
   ]
 }

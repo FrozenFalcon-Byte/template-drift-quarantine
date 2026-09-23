@@ -166,3 +166,46 @@ def _baseline_fp():
     from app.drift.fingerprint import learn_baseline
 
     return learn_baseline([extract(d.render(), "invoice") for d in make_corpus("invoice", 50)])
+
+
+def _swap_totals(src: Document) -> dict[str, str]:
+    """Edits that put the tax label on total_amount and vice versa: a plausible wrong remap."""
+    where = {line.field: line.label for s in src.sections for line in s.lines if line.field}
+    return {"total_amount": where["tax"], "tax": where["total_amount"]}
+
+
+def test_wrong_remap_is_blocked_at_release(session):
+    from app.db import AuditEvent
+    from app.drift.gate import ReleaseBlocked
+
+    p = learned(session)
+    src = drifted()
+    doc = p.ingest("invoice", src.render())
+    p.proposer = GraphProposer(TruthLLM(src))
+    proposal = p.propose(doc.id)
+    with pytest.raises(ReleaseBlocked) as err:
+        p.decide(proposal.id, "edit", reviewer="tester", edits=_swap_totals(src))
+    assert any("no longer equals" in i for i in err.value.issues)
+    assert doc.state is DocState.QUARANTINED and doc.id not in delivered(session)
+    assert proposal.status == "pending"  # the reviewer can still approve the correct mapping
+    assert session.scalars(select(AuditEvent).where(AuditEvent.event == "release_blocked")).first()
+
+    doc = p.decide(proposal.id, "approve", reviewer="tester")
+    assert delivered(session)[doc.id].values == src.truth
+
+
+def test_override_needs_a_note_and_is_audited(session):
+    from app.db import AuditEvent
+    from app.drift.gate import ReleaseBlocked
+
+    p = learned(session)
+    src = drifted()
+    doc = p.ingest("invoice", src.render())
+    p.proposer = GraphProposer(TruthLLM(src))
+    proposal = p.propose(doc.id)
+    with pytest.raises(ReleaseBlocked):
+        p.decide(proposal.id, "edit", reviewer="tester", edits=_swap_totals(src), override=True)
+    doc = p.decide(proposal.id, "edit", reviewer="tester", edits=_swap_totals(src), override=True,
+                   note="vendor confirmed a credit note")
+    assert doc.state is DocState.RELEASED
+    assert session.scalars(select(AuditEvent).where(AuditEvent.event == "checks_overridden")).first()

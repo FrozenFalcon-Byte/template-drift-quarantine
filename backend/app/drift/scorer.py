@@ -67,27 +67,18 @@ def score(doc: Fingerprint, base: Fingerprint, threshold: float | None = None) -
     for lbl in extra:
         reasons.append(f"unseen label '{lbl}'")
 
-    binding = type_ = pattern = 0
+    binding = 0
     for name, f in present.items():
-        b = base["fields"][name]
-        if b["labels"].get(f["label"], 0) < UNSEEN:
+        if base["fields"][name]["labels"].get(f["label"], 0) < UNSEEN:
             binding += 1
             reasons.append(f"{name} was read from '{f['label']}', a label it is never bound to")
-        top_kind, purity = next(iter(b["kinds"].items()), (None, 0))
-        if purity >= KIND_PURITY and f["kind"] != top_kind:
-            type_ += 1
-            reasons.append(f"{name} holds a {f['kind']} value, baseline is {top_kind}")
-        if f["kind"] != "text" and b["shapes"].get(f["shape"], 0) < UNSEEN:
-            pattern += 1
-            reasons.append(f"{name} value '{f['sample']}' has unseen format {f['shape']}")
-        elif f.get("id_pattern") and b.get("id_patterns") and b["id_patterns"].get(f["id_pattern"], 0) < UNSEEN:
-            pattern += 1
-            reasons.append(f"{name} value '{f['sample']}' does not follow its identifier format")
+    vc = value_checks(doc, base)
+    type_, pattern, broken = len(vc["type"]), len(vc["pattern"]), len(vc["relations"])
+    reasons += vc["type"] + vc["pattern"]
     n_present = max(len(present), 1)
 
-    required_missing = [n for n, f in fields.items() if f["null"] and base["fields"][n]["null_rate"] < REQUIRED_NULL_RATE]
-    for n in required_missing:
-        reasons.append(f"{n} could not be extracted; baseline always has it")
+    required_missing = vc["required"]
+    reasons += [f"{n} could not be extracted; baseline always has it" for n in required_missing]
 
     sections = set(doc["sections"])
     base_sections = {s for s, p in base["sections"].items() if p >= 0.5}
@@ -104,13 +95,7 @@ def score(doc: Fingerprint, base: Fingerprint, threshold: float | None = None) -
             reasons.append(f"labels in '{sec}' are out of their usual order")
     order = 0.5 * section_dist + 0.5 * (max(order_dists) if order_dists else 0.0)
 
-    broken = 0
-    for inv in base.get("invariants", []):
-        if violated(inv, doc):
-            broken += 1
-            a, b, *c = inv["fields"]
-            reasons.append(f"{a} + {b} no longer equals {c[0]}" if inv["type"] == "sum"
-                           else f"{a} is now later than {b}")
+    reasons += vc["relations"]
 
     def sat(count: int) -> float:
         return min(1.0, count / min(SATURATE, n_present))
@@ -126,6 +111,46 @@ def score(doc: Fingerprint, base: Fingerprint, threshold: float | None = None) -
     }
     total = sum(WEIGHTS[k] * v for k, v in components.items())
     return DriftScore(round(total, 4), components, reasons, threshold)
+
+
+def value_checks(doc: Fingerprint, base: Fingerprint) -> dict[str, list]:
+    """Checks on the extracted *values* alone, independent of which labels they came from.
+
+    Used by the drift score, and again after a remap patch is applied: a
+    patched document is only released if its values pass these checks.
+    """
+    out: dict[str, list] = {"type": [], "pattern": [], "relations": [], "required": []}
+    for name, f in doc["fields"].items():
+        b = base["fields"][name]
+        if f["null"]:
+            if b["null_rate"] < REQUIRED_NULL_RATE:
+                out["required"].append(name)
+            continue
+        top_kind, purity = next(iter(b["kinds"].items()), (None, 0))
+        if purity >= KIND_PURITY and f["kind"] != top_kind:
+            out["type"].append(f"{name} holds a {f['kind']} value, baseline is {top_kind}")
+        if f["kind"] != "text" and b["shapes"].get(f["shape"], 0) < UNSEEN:
+            out["pattern"].append(f"{name} value '{f['sample']}' has unseen format {f['shape']}")
+        elif f.get("id_pattern") and b.get("id_patterns") and b["id_patterns"].get(f["id_pattern"], 0) < UNSEEN:
+            out["pattern"].append(f"{name} value '{f['sample']}' does not follow its identifier format")
+    for inv in base.get("invariants", []):
+        if violated(inv, doc):
+            a, b, *c = inv["fields"]
+            out["relations"].append(f"{a} + {b} no longer equals {c[0]}" if inv["type"] == "sum"
+                                    else f"{a} is now later than {b}")
+    return out
+
+
+def release_issues(doc: Fingerprint, base: Fingerprint) -> list[str]:
+    """Why a patched document's values should not be released, if any.
+
+    Dates and amounts are delivered normalized, so a new display format is
+    harmless; a wrong kind, a foreign identifier format, a broken invariant or
+    an empty required field is not.
+    """
+    vc = value_checks(doc, base)
+    return (vc["type"] + [p for p in vc["pattern"] if "identifier" in p] + vc["relations"]
+            + [f"{n} is empty; baseline always has it" for n in vc["required"]])
 
 
 def calibrate(clean_scores: list[float], margin: float = 0.02, floor: float = 0.04) -> float:

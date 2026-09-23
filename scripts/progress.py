@@ -13,6 +13,7 @@ the change up within half a second and pushes it to open dashboards.
     scripts/progress.py guardrail no_ocr_primary at_risk --note "..."
     scripts/progress.py question add llm "Which LLM provider?"
     scripts/progress.py question answer llm "Azure OpenAI"
+    scripts/progress.py add p8 "Draft claims" --phase-title "Patent readiness"
     scripts/progress.py init [--force]
 """
 
@@ -190,6 +191,20 @@ def cmd_task(tracker: Tracker, args: argparse.Namespace) -> None:
     add_log(tracker, kind, message, phase.id)
 
 
+def cmd_add(tracker: Tracker, args: argparse.Namespace) -> None:
+    """Add a task to a phase, creating the phase when --phase-title is given."""
+    phase = next((ph for ph in tracker.phases if ph.id == args.phase), None)
+    if phase is None:
+        if not args.phase_title:
+            sys.exit(f"unknown phase {args.phase!r}; pass --phase-title to create it")
+        phase = Phase(id=args.phase, title=args.phase_title, summary=args.summary or "")
+        tracker.phases.append(phase)
+    task = Task(id=f"{phase.id}.{len(phase.tasks) + 1}", title=args.title, updated_at=now())
+    phase.tasks.append(task)
+    add_log(tracker, "note", f"Planned: {task.title}", phase.id)
+    print(task.id)
+
+
 def cmd_log(tracker: Tracker, args: argparse.Namespace) -> None:
     add_log(tracker, args.kind, args.message, args.phase)
 
@@ -255,6 +270,12 @@ def main() -> None:
     p.add_argument("id")
     p.add_argument("status", choices=["todo", "active", "done", "blocked"])
     p.add_argument("--note")
+
+    p = sub.add_parser("add")
+    p.add_argument("phase")
+    p.add_argument("title")
+    p.add_argument("--phase-title")
+    p.add_argument("--summary")
 
     p = sub.add_parser("log")
     p.add_argument("kind", choices=["note", "decision", "blocker", "test", "start", "done"])

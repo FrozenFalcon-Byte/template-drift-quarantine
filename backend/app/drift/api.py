@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ..db import AuditEvent, Baseline, DocState, Document, DownstreamRecord, RemapProposal
 from .corpus import SCENARIOS, generate, inject_drift, make_corpus
 from .doctypes import DOC_TYPES
-from .gate import GateError, NotFound, Pipeline, ProposalUnavailable
+from .gate import GateError, NotFound, Pipeline, ProposalUnavailable, ReleaseBlocked
 
 router = APIRouter(prefix="/api", tags=["drift"])
 
@@ -41,6 +41,8 @@ def _gate(fn, *args, **kwargs):
         raise HTTPException(404, str(exc)) from exc
     except ProposalUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
+    except ReleaseBlocked as exc:
+        raise HTTPException(422, {"message": "patched values fail the baseline checks", "issues": exc.issues}) from exc
     except GateError as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -164,7 +166,7 @@ def get_document(doc_id: str, s: Session = Depends(session)) -> dict[str, Any]:
 @router.post("/documents/{doc_id}/remap", status_code=201)
 def propose_remap(doc_id: str, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
     if p.proposer is None:
-        raise HTTPException(503, "remap proposals need an LLM; set OPENROUTER_API_KEY and restart")
+        raise HTTPException(503, "remap proposals need an LLM; set OPENROUTER_API_KEY (env or .env) and restart")
     return proposal_view(_gate(p.propose, doc_id))
 
 
@@ -173,11 +175,12 @@ class Decision(BaseModel):
     reviewer: str = Field(min_length=1)
     edits: dict[str, str | None] | None = Field(None, description="field -> label overrides, for action=edit")
     note: str | None = None
+    override: bool = Field(False, description="release despite failed value checks; needs a note")
 
 
 @router.post("/proposals/{proposal_id}/decision")
 def decide(proposal_id: str, body: Decision, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
-    doc = _gate(p.decide, proposal_id, body.action, body.reviewer, body.edits, body.note)
+    doc = _gate(p.decide, proposal_id, body.action, body.reviewer, body.edits, body.note, body.override)
     return doc_detail(p.s, doc)
 
 

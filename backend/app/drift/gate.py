@@ -18,7 +18,7 @@ from ..db import AuditEvent, Baseline, DocState, Document, DownstreamRecord, Rem
 from .extract import Extraction, extract
 from .fingerprint import fingerprint, learn_baseline
 from .remap import RemapContext, RemapError, RemapProposer
-from .scorer import DriftScore, calibrate, score
+from .scorer import DriftScore, calibrate, release_issues, score
 
 DELIVERABLE = (DocState.PASSED, DocState.RELEASED)
 
@@ -33,6 +33,14 @@ class GateError(ValueError):
 
 class NotFound(GateError):
     pass
+
+
+class ReleaseBlocked(GateError):
+    """The patched values fail the baseline's value checks; the document stays held."""
+
+    def __init__(self, issues: list[str]) -> None:
+        super().__init__("patched values fail checks: " + "; ".join(issues))
+        self.issues = issues
 
 
 class ProposalUnavailable(GateError):
@@ -128,11 +136,14 @@ class Pipeline:
         return proposal
 
     def decide(self, proposal_id: str, action: str, reviewer: str, edits: dict[str, str | None] | None = None,
-               note: str | None = None) -> Document:
+               note: str | None = None, override: bool = False) -> Document:
         """Approve, edit-and-approve, or reject a proposal.
 
         On approval the proposal's labels become a patch for *this document
-        only*: it is re-extracted with the patch and released downstream.
+        only*: it is re-extracted with the patch, the patched values are checked
+        against the baseline (kinds, identifier formats, learned invariants,
+        required fields), and only then released downstream. A reviewer can
+        override failed checks with a note; the override is audited.
         """
         proposal = self.s.get(RemapProposal, proposal_id)
         if proposal is None:
@@ -165,6 +176,16 @@ class Pipeline:
             raise GateError(f"patch points at labels not in this document: {bad}")
 
         ex = extract(doc.text, doc.doc_type, patch=patch)
+        issues = release_issues(fingerprint(ex), self.baseline(doc.doc_type).fingerprint)
+        if issues and not (override and note):
+            proposal.reviewer = proposal.note = proposal.decided_at = None
+            self._audit(doc.id, "release_blocked", {"proposal_id": proposal.id, "reviewer": reviewer,
+                                                    "patch": patch, "issues": issues})
+            self.s.commit()
+            raise ReleaseBlocked(issues)
+        if issues:
+            self._audit(doc.id, "checks_overridden", {"proposal_id": proposal.id, "reviewer": reviewer,
+                                                      "issues": issues, "note": note})
         proposal.status = "edited" if action == "edit" and edits else "approved"
         proposal.final_mapping = patch
         doc.patch = patch

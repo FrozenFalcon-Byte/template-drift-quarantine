@@ -13,12 +13,14 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .config import load_env
 from .db import make_sessionmaker
 from .drift.api import router as drift_router
 from .drift.remap import default_proposer
 from .progress.broadcast import Broadcaster
 from .progress.router import build_router
 
+load_env()
 broadcaster = Broadcaster()
 
 
