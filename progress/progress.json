@@ -4,8 +4,8 @@
     "tagline": "Catch document layouts that drift, hold the document back, and propose a field remap for a human to approve.",
     "started_at": "2026-09-23T12:33:49Z"
   },
-  "focus": "Foundations done. Next: choosing synthetic document types",
-  "updated_at": "2026-09-23T12:39:01Z",
+  "focus": "Backend done. Waiting on: LLM credentials for a live remap run, then the approval UI",
+  "updated_at": "2026-09-23T12:50:08Z",
   "phases": [
     {
       "id": "p0",
@@ -53,27 +53,36 @@
         {
           "id": "p1.1",
           "title": "Choose document types and field variants",
-          "status": "todo"
+          "status": "done",
+          "note": "invoice, purchase order, utility bill",
+          "updated_at": "2026-09-23T12:43:10Z"
         },
         {
           "id": "p1.2",
           "title": "Generator for normal documents",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:43:10Z"
         },
         {
           "id": "p1.3",
           "title": "Drift injector (renames, reorders, section splits, format swaps)",
-          "status": "todo"
+          "status": "done",
+          "note": "7 scenarios: relabel+insert, relabel+swap, section redesign, move, reformat, append, relabel",
+          "updated_at": "2026-09-23T12:43:10Z"
         },
         {
           "id": "p1.4",
           "title": "Base extraction layer with per-template mapping and confidence scores",
-          "status": "todo"
+          "status": "done",
+          "note": "label → fuzzy → positional fallback; type-plausibility confidence",
+          "updated_at": "2026-09-23T12:43:10Z"
         },
         {
           "id": "p1.5",
           "title": "Ground-truth labels for every injected silent error",
-          "status": "todo"
+          "status": "done",
+          "note": "truth per field; silent error = non-null extracted value ≠ truth",
+          "updated_at": "2026-09-23T12:43:10Z"
         }
       ]
     },
@@ -86,27 +95,33 @@
         {
           "id": "p2.1",
           "title": "Field set and field identifiers",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:44:09Z"
         },
         {
           "id": "p2.2",
           "title": "Data types and value patterns (regex / format)",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:44:10Z"
         },
         {
           "id": "p2.3",
           "title": "Null rates",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:44:10Z"
         },
         {
           "id": "p2.4",
           "title": "Relative ordering and section structure",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:44:10Z"
         },
         {
           "id": "p2.5",
           "title": "Persist fingerprints in Postgres",
-          "status": "todo"
+          "status": "done",
+          "note": "SQLAlchemy models; SQLite default, Postgres via DATABASE_URL",
+          "updated_at": "2026-09-23T12:47:50Z"
         }
       ]
     },
@@ -119,27 +134,33 @@
         {
           "id": "p3.1",
           "title": "Field-set overlap score",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:44:10Z"
         },
         {
           "id": "p3.2",
           "title": "Type-consistency score",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:44:10Z"
         },
         {
           "id": "p3.3",
           "title": "Pattern-conformance score",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:44:10Z"
         },
         {
           "id": "p3.4",
           "title": "Ordering / section distance",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:44:10Z"
         },
         {
           "id": "p3.5",
           "title": "Combined score and threshold calibration",
-          "status": "todo"
+          "status": "done",
+          "note": "threshold = p99.5 of held-out clean scores + 0.02",
+          "updated_at": "2026-09-23T12:44:10Z"
         }
       ]
     },
@@ -152,17 +173,22 @@
         {
           "id": "p4.1",
           "title": "Document state machine (PASS / QUARANTINED / RELEASED)",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:47:50Z"
         },
         {
           "id": "p4.2",
           "title": "Downstream sink only reads PASS or RELEASED",
-          "status": "todo"
+          "status": "done",
+          "note": "_deliver is the only writer and raises QuarantineViolation for held docs",
+          "updated_at": "2026-09-23T12:47:50Z"
         },
         {
           "id": "p4.3",
           "title": "Quarantine queue and audit trail",
-          "status": "todo"
+          "status": "done",
+          "note": "audit_events table per document",
+          "updated_at": "2026-09-23T12:47:50Z"
         }
       ]
     },
@@ -175,22 +201,28 @@
         {
           "id": "p5.1",
           "title": "LangGraph node: old schema + observed fields + sample values",
-          "status": "todo"
+          "status": "done",
+          "note": "LangGraph propose → validate → retry; Claude Opus 5 via Anthropic SDK structured output",
+          "updated_at": "2026-09-23T12:47:50Z"
         },
         {
           "id": "p5.2",
           "title": "Structured mapping output with per-field rationale",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:47:50Z"
         },
         {
           "id": "p5.3",
           "title": "Apply approved patch to that document only",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:47:50Z"
         },
         {
           "id": "p5.4",
           "title": "Test: no patch is stored or reused across documents",
-          "status": "todo"
+          "status": "done",
+          "note": "test_remaps_are_one_off",
+          "updated_at": "2026-09-23T12:47:50Z"
         }
       ]
     },
@@ -229,27 +261,35 @@
         {
           "id": "p7.1",
           "title": "Experiment harness over injected-drift corpus",
-          "status": "todo"
+          "status": "done",
+          "note": "scripts/measure.py; 3 types × 700 drifted + 500 clean per seed",
+          "updated_at": "2026-09-23T12:48:54Z"
         },
         {
           "id": "p7.2",
           "title": "Silent-error rate with no detector",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:48:54Z"
         },
         {
           "id": "p7.3",
           "title": "Detection rate, latency and false-quarantine rate",
-          "status": "todo"
+          "status": "done",
+          "updated_at": "2026-09-23T12:48:54Z"
         },
         {
           "id": "p7.4",
           "title": "High-confidence silent errors vs. errors this system catches",
-          "status": "todo"
+          "status": "done",
+          "note": "confidence routing catches ~56% of docs with silent errors; quarantine catches 100%",
+          "updated_at": "2026-09-23T12:48:54Z"
         },
         {
           "id": "p7.5",
           "title": "Remap acceptance / accuracy and final report",
-          "status": "todo"
+          "status": "todo",
+          "note": "needs a live LLM run (Anthropic credentials)",
+          "updated_at": "2026-09-23T12:48:54Z"
         }
       ]
     }
@@ -261,7 +301,9 @@
       "description": "Share of injected silent errors that standard confidence routing would pass.",
       "unit": "%",
       "higher_is_better": false,
-      "core": true
+      "core": true,
+      "value": 48.75,
+      "updated_at": "2026-09-23T12:48:53Z"
     },
     {
       "id": "high_conf_caught",
@@ -270,7 +312,9 @@
       "unit": "%",
       "higher_is_better": true,
       "core": true,
-      "target": 95.0
+      "value": 100.0,
+      "target": 95.0,
+      "updated_at": "2026-09-23T12:48:53Z"
     },
     {
       "id": "silent_wrong_no_detector",
@@ -278,7 +322,9 @@
       "description": "Wrong values reaching downstream on drifted documents without the gate.",
       "unit": "%",
       "higher_is_better": false,
-      "core": false
+      "core": false,
+      "value": 35.62,
+      "updated_at": "2026-09-23T12:48:53Z"
     },
     {
       "id": "detection_rate",
@@ -287,7 +333,9 @@
       "unit": "%",
       "higher_is_better": true,
       "core": false,
-      "target": 95.0
+      "value": 88.0,
+      "target": 95.0,
+      "updated_at": "2026-09-23T12:48:53Z"
     },
     {
       "id": "detection_latency",
@@ -296,7 +344,9 @@
       "unit": "ms",
       "higher_is_better": false,
       "core": false,
-      "target": 50.0
+      "value": 0.132,
+      "target": 50.0,
+      "updated_at": "2026-09-23T12:48:53Z"
     },
     {
       "id": "residual_silent",
@@ -305,7 +355,9 @@
       "unit": "%",
       "higher_is_better": false,
       "core": false,
-      "target": 1.0
+      "value": 0.0,
+      "target": 1.0,
+      "updated_at": "2026-09-23T12:48:53Z"
     },
     {
       "id": "false_quarantine",
@@ -314,7 +366,9 @@
       "unit": "%",
       "higher_is_better": false,
       "core": false,
-      "target": 5.0
+      "value": 0.0,
+      "target": 5.0,
+      "updated_at": "2026-09-23T12:48:53Z"
     },
     {
       "id": "remap_acceptance",
@@ -430,6 +484,281 @@
       "kind": "decision",
       "message": "Stack: FastAPI + SSE backend, React/Vite dashboard, tracker file as source of truth",
       "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:39:16Z",
+      "kind": "note",
+      "message": "Hero now says 'up next' when the next phase hasn't started",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:40:15Z",
+      "kind": "start",
+      "message": "Started: Choose document types and field variants",
+      "phase": "p1"
+    },
+    {
+      "ts": "2026-09-23T12:43:10Z",
+      "kind": "done",
+      "message": "Finished: Choose document types and field variants — invoice, purchase order, utility bill",
+      "phase": "p1"
+    },
+    {
+      "ts": "2026-09-23T12:43:10Z",
+      "kind": "done",
+      "message": "Finished: Generator for normal documents",
+      "phase": "p1"
+    },
+    {
+      "ts": "2026-09-23T12:43:10Z",
+      "kind": "done",
+      "message": "Finished: Drift injector (renames, reorders, section splits, format swaps) — 7 scenarios: relabel+insert, relabel+swap, section redesign, move, reformat, append, relabel",
+      "phase": "p1"
+    },
+    {
+      "ts": "2026-09-23T12:43:10Z",
+      "kind": "done",
+      "message": "Finished: Base extraction layer with per-template mapping and confidence scores — label → fuzzy → positional fallback; type-plausibility confidence",
+      "phase": "p1"
+    },
+    {
+      "ts": "2026-09-23T12:43:10Z",
+      "kind": "done",
+      "message": "Finished: Ground-truth labels for every injected silent error — truth per field; silent error = non-null extracted value ≠ truth",
+      "phase": "p1"
+    },
+    {
+      "ts": "2026-09-23T12:43:10Z",
+      "kind": "test",
+      "message": "Invoices, no detector: 365 silent errors on 700 drifted docs, 160 at ≥0.8 confidence; 0 on 200 clean docs",
+      "phase": "p1"
+    },
+    {
+      "ts": "2026-09-23T12:43:10Z",
+      "kind": "start",
+      "message": "Started: Field set and field identifiers",
+      "phase": "p2"
+    },
+    {
+      "ts": "2026-09-23T12:44:09Z",
+      "kind": "done",
+      "message": "Finished: Field set and field identifiers",
+      "phase": "p2"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "done",
+      "message": "Finished: Data types and value patterns (regex / format)",
+      "phase": "p2"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "done",
+      "message": "Finished: Null rates",
+      "phase": "p2"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "done",
+      "message": "Finished: Relative ordering and section structure",
+      "phase": "p2"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "done",
+      "message": "Finished: Field-set overlap score",
+      "phase": "p3"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "done",
+      "message": "Finished: Type-consistency score",
+      "phase": "p3"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "done",
+      "message": "Finished: Pattern-conformance score",
+      "phase": "p3"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "done",
+      "message": "Finished: Ordering / section distance",
+      "phase": "p3"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "done",
+      "message": "Finished: Combined score and threshold calibration — threshold = p99.5 of held-out clean scores + 0.02",
+      "phase": "p3"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "test",
+      "message": "Early read (synthetic, 3 types): 100% of harmful drift quarantined; 0/1500 clean docs falsely held; ~0.25 ms/doc",
+      "phase": "p3"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "decision",
+      "message": "Label-binding check added: a field read from a label the baseline never bound it to is a strong text-level drift signal",
+      "phase": "p3"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "decision",
+      "message": "Storage via SQLAlchemy: SQLite by default, Postgres via DATABASE_URL (no code change)",
+      "phase": "p2"
+    },
+    {
+      "ts": "2026-09-23T12:44:10Z",
+      "kind": "start",
+      "message": "Started: Persist fingerprints in Postgres",
+      "phase": "p2"
+    },
+    {
+      "ts": "2026-09-23T12:44:11Z",
+      "kind": "start",
+      "message": "Started: Document state machine (PASS / QUARANTINED / RELEASED)",
+      "phase": "p4"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "done",
+      "message": "Finished: Persist fingerprints in Postgres — SQLAlchemy models; SQLite default, Postgres via DATABASE_URL",
+      "phase": "p2"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "done",
+      "message": "Finished: Document state machine (PASS / QUARANTINED / RELEASED)",
+      "phase": "p4"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "done",
+      "message": "Finished: Downstream sink only reads PASS or RELEASED — _deliver is the only writer and raises QuarantineViolation for held docs",
+      "phase": "p4"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "done",
+      "message": "Finished: Quarantine queue and audit trail — audit_events table per document",
+      "phase": "p4"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "done",
+      "message": "Finished: LangGraph node: old schema + observed fields + sample values — LangGraph propose → validate → retry; Claude Opus 5 via Anthropic SDK structured output",
+      "phase": "p5"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "done",
+      "message": "Finished: Structured mapping output with per-field rationale",
+      "phase": "p5"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "done",
+      "message": "Finished: Apply approved patch to that document only",
+      "phase": "p5"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "done",
+      "message": "Finished: Test: no patch is stored or reused across documents — test_remaps_are_one_off",
+      "phase": "p5"
+    },
+    {
+      "ts": "2026-09-23T12:47:50Z",
+      "kind": "test",
+      "message": "39 backend tests pass (extraction, fingerprint, scorer, gate, remap graph, one-off guardrail)",
+      "phase": "p5"
+    },
+    {
+      "ts": "2026-09-23T12:48:53Z",
+      "kind": "metric",
+      "message": "High-confidence silent errors: 48.75%"
+    },
+    {
+      "ts": "2026-09-23T12:48:53Z",
+      "kind": "metric",
+      "message": "High-confidence errors caught: 100%"
+    },
+    {
+      "ts": "2026-09-23T12:48:53Z",
+      "kind": "metric",
+      "message": "Silent-wrong rate, no detector: 35.62%"
+    },
+    {
+      "ts": "2026-09-23T12:48:53Z",
+      "kind": "metric",
+      "message": "Drift detection rate: 88%"
+    },
+    {
+      "ts": "2026-09-23T12:48:53Z",
+      "kind": "metric",
+      "message": "Detection latency: 0.132ms"
+    },
+    {
+      "ts": "2026-09-23T12:48:53Z",
+      "kind": "metric",
+      "message": "Residual silent errors: 0%"
+    },
+    {
+      "ts": "2026-09-23T12:48:53Z",
+      "kind": "metric",
+      "message": "False-quarantine rate: 0%"
+    },
+    {
+      "ts": "2026-09-23T12:48:54Z",
+      "kind": "done",
+      "message": "Finished: Experiment harness over injected-drift corpus — scripts/measure.py; 3 types × 700 drifted + 500 clean per seed",
+      "phase": "p7"
+    },
+    {
+      "ts": "2026-09-23T12:48:54Z",
+      "kind": "done",
+      "message": "Finished: Silent-error rate with no detector",
+      "phase": "p7"
+    },
+    {
+      "ts": "2026-09-23T12:48:54Z",
+      "kind": "done",
+      "message": "Finished: Detection rate, latency and false-quarantine rate",
+      "phase": "p7"
+    },
+    {
+      "ts": "2026-09-23T12:48:54Z",
+      "kind": "done",
+      "message": "Finished: High-confidence silent errors vs. errors this system catches — confidence routing catches ~56% of docs with silent errors; quarantine catches 100%",
+      "phase": "p7"
+    },
+    {
+      "ts": "2026-09-23T12:48:54Z",
+      "kind": "note",
+      "message": "Reopened: Remap acceptance / accuracy and final report — needs a live LLM run (Anthropic credentials)",
+      "phase": "p7"
+    },
+    {
+      "ts": "2026-09-23T12:48:54Z",
+      "kind": "note",
+      "message": "Caveat: synthetic corpus written alongside the detector, so these are upper bounds; ~71% of benign drift (no wrong values) is also quarantined, which is review load to reduce later",
+      "phase": "p7"
+    },
+    {
+      "ts": "2026-09-23T12:48:54Z",
+      "kind": "decision",
+      "message": "Remap LLM defaults to Claude Opus 5 (Anthropic SDK, structured output, server-side refusal fallback); provider is pluggable",
+      "phase": "p5"
+    },
+    {
+      "ts": "2026-09-23T12:50:08Z",
+      "kind": "note",
+      "message": "Live API smoke-tested: learn → ingest → quarantine; remap returns a clear 503 until credentials are set",
+      "phase": "p5"
     }
   ]
 }

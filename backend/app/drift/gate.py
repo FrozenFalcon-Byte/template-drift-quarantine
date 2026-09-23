@@ -1,0 +1,192 @@
+"""Step 3: the quarantine gate, and the pipeline that runs steps 1–4 around it.
+
+The gate is a state change on the document, not a score. `_deliver` is the
+only code path that writes to the downstream store, and it refuses any
+document that is not PASSED or RELEASED.
+"""
+
+from __future__ import annotations
+
+import random
+from dataclasses import asdict
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..db import AuditEvent, Baseline, DocState, Document, DownstreamRecord, RemapProposal, now
+from .extract import Extraction, extract
+from .fingerprint import fingerprint, learn_baseline
+from .remap import RemapContext, RemapError, RemapProposer
+from .scorer import DriftScore, calibrate, score
+
+DELIVERABLE = (DocState.PASSED, DocState.RELEASED)
+
+
+class QuarantineViolation(RuntimeError):
+    """Raised when anything tries to deliver a held document downstream."""
+
+
+class GateError(ValueError):
+    pass
+
+
+class NotFound(GateError):
+    pass
+
+
+class ProposalUnavailable(GateError):
+    """The remap LLM could not produce a proposal (credentials, outage, refusal)."""
+
+
+def extraction_dict(ex: Extraction) -> dict[str, Any]:
+    return {"fields": {n: asdict(f) for n, f in ex.fields.items()}, "patch": ex.patch}
+
+
+class Pipeline:
+    def __init__(self, session: Session, proposer: RemapProposer | None = None) -> None:
+        self.s = session
+        self.proposer = proposer
+
+    # ------------------------------------------------------------ step 1
+
+    def learn(self, doc_type: str, texts: list[str], calibration_share: float = 0.3, seed: int = 0) -> Baseline:
+        """Learn a baseline from normal documents and calibrate its threshold on a held-out slice."""
+        if len(texts) < 10:
+            raise GateError("need at least 10 normal documents to learn a baseline")
+        texts = texts[:]
+        random.Random(seed).shuffle(texts)
+        cut = max(1, int(len(texts) * (1 - calibration_share)))
+        base = learn_baseline([extract(t, doc_type) for t in texts[:cut]])
+        held = [score(fingerprint(extract(t, doc_type)), base).score for t in texts[cut:]]
+        threshold = calibrate(held)
+
+        for old in self.s.scalars(select(Baseline).where(Baseline.doc_type == doc_type, Baseline.active)):
+            old.active = False
+        row = Baseline(
+            doc_type=doc_type, fingerprint=base, threshold=threshold, n_docs=len(texts),
+            calibration={"held_out": len(held), "max_clean_score": max(held, default=0.0)},
+        )
+        self.s.add(row)
+        self.s.flush()
+        self._audit(None, "baseline_learned", {"doc_type": doc_type, "baseline_id": row.id, "threshold": threshold})
+        self.s.commit()
+        return row
+
+    def baseline(self, doc_type: str) -> Baseline:
+        row = self.s.scalar(select(Baseline).where(Baseline.doc_type == doc_type, Baseline.active))
+        if row is None:
+            raise GateError(f"no baseline for {doc_type!r}; learn one first")
+        return row
+
+    # ------------------------------------------------------------ steps 2 + 3
+
+    def ingest(self, doc_type: str, text: str, source_ref: str | None = None) -> Document:
+        base = self.baseline(doc_type)
+        ex = extract(text, doc_type)
+        fp = fingerprint(ex)
+        drift = score(fp, base.fingerprint, base.threshold)
+        doc = Document(
+            doc_type=doc_type, text=text, baseline_id=base.id, source_ref=source_ref,
+            extraction=extraction_dict(ex), fingerprint=fp, drift=drift.as_dict(),
+            state=DocState.QUARANTINED if drift.drifted else DocState.PASSED,
+        )
+        self.s.add(doc)
+        self.s.flush()
+        if drift.drifted:
+            self._audit(doc.id, "quarantined", {"score": drift.score, "threshold": base.threshold, "reasons": drift.reasons[:8]})
+        else:
+            self._deliver(doc, ex.values(), via="pass")
+        self.s.commit()
+        return doc
+
+    def _deliver(self, doc: Document, values: dict[str, Any], via: str) -> None:
+        if doc.state not in DELIVERABLE:
+            raise QuarantineViolation(f"document {doc.id} is {doc.state.value}; it cannot be delivered")
+        self.s.add(DownstreamRecord(document_id=doc.id, doc_type=doc.doc_type, values=values, via=via))
+        self._audit(doc.id, "delivered", {"via": via})
+
+    # ------------------------------------------------------------ step 4
+
+    def propose(self, doc_id: str) -> RemapProposal:
+        if self.proposer is None:
+            raise GateError("no remap proposer configured")
+        doc = self._get(doc_id)
+        if doc.state is not DocState.QUARANTINED:
+            raise GateError(f"document {doc_id} is {doc.state.value}; only quarantined documents get remap proposals")
+        base = self.s.get(Baseline, doc.baseline_id)
+        ctx = RemapContext.build(doc.doc_type, base.fingerprint, doc.text, doc.drift)
+        try:
+            result = self.proposer.propose(ctx)
+        except RemapError as exc:
+            raise ProposalUnavailable(f"remap proposal failed: {exc}") from exc
+        proposal = RemapProposal(document_id=doc.id, mapping=result.mapping, summary=result.summary, model=result.model)
+        self.s.add(proposal)
+        self.s.flush()
+        self._audit(doc.id, "remap_proposed", {"proposal_id": proposal.id, "model": result.model})
+        self.s.commit()
+        return proposal
+
+    def decide(self, proposal_id: str, action: str, reviewer: str, edits: dict[str, str | None] | None = None,
+               note: str | None = None) -> Document:
+        """Approve, edit-and-approve, or reject a proposal.
+
+        On approval the proposal's labels become a patch for *this document
+        only*: it is re-extracted with the patch and released downstream.
+        """
+        proposal = self.s.get(RemapProposal, proposal_id)
+        if proposal is None:
+            raise NotFound(f"unknown proposal {proposal_id}")
+        if proposal.status != "pending":
+            raise GateError(f"proposal {proposal_id} is already {proposal.status}")
+        doc = proposal.document
+        if doc.state is not DocState.QUARANTINED:
+            raise GateError(f"document {doc.id} is {doc.state.value}")
+
+        proposal.reviewer, proposal.note, proposal.decided_at = reviewer, note, now()
+        if action == "reject":
+            proposal.status = "rejected"
+            doc.state = DocState.REJECTED
+            self._audit(doc.id, "rejected", {"proposal_id": proposal.id, "reviewer": reviewer, "note": note})
+            self.s.commit()
+            return doc
+        if action not in ("approve", "edit"):
+            raise GateError(f"unknown action {action!r}")
+
+        patch = {name: m.get("label") for name, m in proposal.mapping.items()}
+        if action == "edit":
+            unknown = set(edits or {}) - set(patch)
+            if unknown:
+                raise GateError(f"edits name unknown fields: {sorted(unknown)}")
+            patch.update(edits or {})
+        observed = {label for _, label in doc.fingerprint["labels"]}
+        bad = [label for label in patch.values() if label is not None and label not in observed]
+        if bad:
+            raise GateError(f"patch points at labels not in this document: {bad}")
+
+        ex = extract(doc.text, doc.doc_type, patch=patch)
+        proposal.status = "edited" if action == "edit" and edits else "approved"
+        proposal.final_mapping = patch
+        doc.patch = patch
+        doc.extraction = extraction_dict(ex)
+        doc.state = DocState.RELEASED
+        self._audit(doc.id, "released", {"proposal_id": proposal.id, "reviewer": reviewer, "patch": patch})
+        self._deliver(doc, ex.values(), via="release")
+        self.s.commit()
+        return doc
+
+    # ------------------------------------------------------------ helpers
+
+    def _get(self, doc_id: str) -> Document:
+        doc = self.s.get(Document, doc_id)
+        if doc is None:
+            raise NotFound(f"unknown document {doc_id}")
+        return doc
+
+    def _audit(self, doc_id: str | None, event: str, detail: dict[str, Any]) -> None:
+        self.s.add(AuditEvent(document_id=doc_id, event=event, detail=detail))
+
+
+def drift_of(doc: Document) -> DriftScore:
+    d = doc.drift
+    return DriftScore(d["score"], d["components"], d["reasons"], d["threshold"])

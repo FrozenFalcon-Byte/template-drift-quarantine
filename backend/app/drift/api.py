@@ -1,0 +1,200 @@
+"""HTTP API for the drift pipeline: baselines, ingestion, quarantine, remap review."""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Iterator
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..db import AuditEvent, Baseline, DocState, Document, DownstreamRecord, RemapProposal
+from .corpus import SCENARIOS, generate, inject_drift, make_corpus
+from .doctypes import DOC_TYPES
+from .gate import GateError, NotFound, Pipeline, ProposalUnavailable
+
+router = APIRouter(prefix="/api", tags=["drift"])
+
+
+def session(request: Request) -> Iterator[Session]:
+    with request.app.state.sessionmaker() as s:
+        yield s
+
+
+def pipeline(request: Request, s: Session = Depends(session)) -> Pipeline:
+    return Pipeline(s, request.app.state.proposer)
+
+
+def _doc_type(name: str) -> str:
+    if name not in DOC_TYPES:
+        raise HTTPException(404, f"unknown document type {name!r}; known: {sorted(DOC_TYPES)}")
+    return name
+
+
+def _gate(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except NotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ProposalUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except GateError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+# ------------------------------------------------------------------ views
+
+def doc_summary(d: Document) -> dict[str, Any]:
+    return {
+        "id": d.id, "doc_type": d.doc_type, "state": d.state.value, "source_ref": d.source_ref,
+        "drift_score": d.drift["score"], "threshold": d.drift["threshold"],
+        "created_at": d.created_at, "updated_at": d.updated_at,
+    }
+
+
+def proposal_view(p: RemapProposal) -> dict[str, Any]:
+    return {
+        "id": p.id, "document_id": p.document_id, "status": p.status, "model": p.model,
+        "summary": p.summary, "mapping": p.mapping, "final_mapping": p.final_mapping,
+        "reviewer": p.reviewer, "note": p.note, "created_at": p.created_at, "decided_at": p.decided_at,
+    }
+
+
+def doc_detail(s: Session, d: Document) -> dict[str, Any]:
+    audit = s.scalars(select(AuditEvent).where(AuditEvent.document_id == d.id).order_by(AuditEvent.id)).all()
+    return {
+        **doc_summary(d), "text": d.text, "drift": d.drift, "extraction": d.extraction,
+        "patch": d.patch, "proposals": [proposal_view(p) for p in d.proposals],
+        "audit": [{"event": a.event, "detail": a.detail, "ts": a.ts} for a in audit],
+    }
+
+
+# ------------------------------------------------------------------ doc types + baselines
+
+@router.get("/doc-types")
+def doc_types() -> list[dict[str, Any]]:
+    return [
+        {"name": t.name, "title": t.title,
+         "sections": [{"name": s.name, "fields": [{"name": f.name, "label": f.label, "kind": f.kind} for f in s.fields]}
+                      for s in t.sections]}
+        for t in DOC_TYPES.values()
+    ]
+
+
+class LearnRequest(BaseModel):
+    texts: list[str] | None = Field(None, description="Normal documents. Omit to use synthetic ones.")
+    synthetic_count: int = Field(300, ge=10, le=5000)
+    seed: int = 0
+
+
+@router.post("/baselines/{doc_type}/learn")
+def learn(doc_type: str, body: LearnRequest, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    _doc_type(doc_type)
+    texts = body.texts or [d.render() for d in make_corpus(doc_type, body.synthetic_count, body.seed)]
+    row = _gate(p.learn, doc_type, texts, seed=body.seed)
+    return {"id": row.id, "doc_type": row.doc_type, "threshold": row.threshold, "n_docs": row.n_docs,
+            "calibration": row.calibration}
+
+
+@router.get("/baselines")
+def baselines(s: Session = Depends(session)) -> list[dict[str, Any]]:
+    rows = s.scalars(select(Baseline).where(Baseline.active).order_by(Baseline.doc_type)).all()
+    return [{"id": b.id, "doc_type": b.doc_type, "threshold": b.threshold, "n_docs": b.n_docs,
+             "created_at": b.created_at, "fingerprint": b.fingerprint} for b in rows]
+
+
+# ------------------------------------------------------------------ ingestion
+
+class IngestRequest(BaseModel):
+    doc_type: str
+    text: str = Field(min_length=1)
+    source_ref: str | None = None
+
+
+@router.post("/documents", status_code=201)
+def ingest(body: IngestRequest, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    doc = _gate(p.ingest, _doc_type(body.doc_type), body.text, body.source_ref)
+    return doc_detail(p.s, doc)
+
+
+class DemoRequest(BaseModel):
+    doc_type: str
+    scenario: Literal["clean", *SCENARIOS] = "clean"  # type: ignore[valid-type]
+    seed: int | None = None
+
+
+@router.post("/demo/documents", status_code=201)
+def ingest_demo(body: DemoRequest, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    """Generate a synthetic document (optionally with injected drift) and ingest it.
+
+    Returns the ground truth alongside, so a reviewer can check the outcome.
+    """
+    rng = random.Random(body.seed)
+    doc = generate(_doc_type(body.doc_type), rng)
+    if body.scenario != "clean":
+        doc = inject_drift(doc, body.scenario, rng)
+    row = _gate(p.ingest, body.doc_type, doc.render(), f"demo:{body.scenario}")
+    return {**doc_detail(p.s, row), "ground_truth": {"scenario": doc.scenario, "drift": doc.drift, "values": doc.truth}}
+
+
+@router.get("/documents")
+def list_documents(state: DocState | None = None, doc_type: str | None = None, limit: int = 50,
+                   s: Session = Depends(session)) -> list[dict[str, Any]]:
+    q = select(Document).order_by(Document.created_at.desc()).limit(min(limit, 500))
+    if state:
+        q = q.where(Document.state == state)
+    if doc_type:
+        q = q.where(Document.doc_type == doc_type)
+    return [doc_summary(d) for d in s.scalars(q)]
+
+
+@router.get("/documents/{doc_id}")
+def get_document(doc_id: str, s: Session = Depends(session)) -> dict[str, Any]:
+    d = s.get(Document, doc_id)
+    if d is None:
+        raise HTTPException(404, "unknown document")
+    return doc_detail(s, d)
+
+
+# ------------------------------------------------------------------ remap review
+
+@router.post("/documents/{doc_id}/remap", status_code=201)
+def propose_remap(doc_id: str, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    if p.proposer is None:
+        raise HTTPException(503, "remap proposals need an LLM; set ANTHROPIC_API_KEY and restart")
+    return proposal_view(_gate(p.propose, doc_id))
+
+
+class Decision(BaseModel):
+    action: Literal["approve", "edit", "reject"]
+    reviewer: str = Field(min_length=1)
+    edits: dict[str, str | None] | None = Field(None, description="field -> label overrides, for action=edit")
+    note: str | None = None
+
+
+@router.post("/proposals/{proposal_id}/decision")
+def decide(proposal_id: str, body: Decision, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    doc = _gate(p.decide, proposal_id, body.action, body.reviewer, body.edits, body.note)
+    return doc_detail(p.s, doc)
+
+
+# ------------------------------------------------------------------ downstream + stats
+
+@router.get("/downstream")
+def downstream(limit: int = 50, s: Session = Depends(session)) -> list[dict[str, Any]]:
+    rows = s.scalars(select(DownstreamRecord).order_by(DownstreamRecord.id.desc()).limit(min(limit, 500)))
+    return [{"document_id": r.document_id, "doc_type": r.doc_type, "via": r.via, "values": r.values,
+             "delivered_at": r.delivered_at} for r in rows]
+
+
+@router.get("/stats")
+def stats(s: Session = Depends(session)) -> dict[str, Any]:
+    by_state = dict(s.execute(select(Document.state, func.count()).group_by(Document.state)).all())
+    return {
+        "documents": {st.value: by_state.get(st, 0) for st in DocState},
+        "downstream": s.scalar(select(func.count()).select_from(DownstreamRecord)),
+        "baselines": s.scalar(select(func.count()).select_from(Baseline).where(Baseline.active)),
+    }

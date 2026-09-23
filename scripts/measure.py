@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Run the measurement harness and print the technical-effect numbers.
+
+    scripts/measure.py                # all doc types, seed 0
+    scripts/measure.py --seed 3 --push   # also write the metrics to the live dashboard
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from app.drift.experiment import run_all  # noqa: E402
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--push", action="store_true", help="record metrics in progress/progress.json")
+    args = ap.parse_args()
+
+    result = run_all(seed=args.seed)
+    out = ROOT / "data" / f"results-seed{args.seed}.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(result, indent=2))
+
+    m, c = result["metrics"], result["comparison"]
+    print(f"Silent errors that are high-confidence (pass confidence routing): {m['high_conf_share']}%")
+    print(f"High-confidence silent errors caught by drift quarantine:         {m['high_conf_caught']}%")
+    print(f"Drifted docs delivering a wrong value, no detector:                {m['silent_wrong_no_detector']}%")
+    print(f"  ... with confidence routing, docs with errors caught:           {c['caught_by_confidence_routing_pct']}%")
+    print(f"  ... with drift quarantine, docs with errors caught:             {c['caught_by_drift_quarantine_pct']}%")
+    print(f"Residual drifted docs delivering a wrong value, quarantine on:    {m['residual_silent']}%")
+    print(f"Drift detection rate (all injected drift):                        {m['detection_rate']}%")
+    print(f"False quarantines on clean docs:                                  {m['false_quarantine']}%")
+    print(f"Benign drift (no wrong values) quarantined anyway:                {c['benign_drift_quarantined_pct']}%")
+    print(f"Median detector latency:                                          {m['detection_latency']} ms")
+    print(f"\nfull results: {out.relative_to(ROOT)}")
+
+    if args.push:
+        cli = [sys.executable, str(ROOT / "scripts" / "progress.py")]
+        for key, value in m.items():
+            subprocess.run([*cli, "metric", key, str(value)], check=True)
+
+
+if __name__ == "__main__":
+    main()

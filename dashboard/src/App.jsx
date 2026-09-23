@@ -108,7 +108,7 @@ function Hero({ snapshot, summaries, now }) {
       </motion.div>
       <motion.h1 className="display" initial={{ opacity: 0, y: 30, filter: 'blur(10px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ duration: 1.1, ease, delay: 0.1 }}>
         {activePhase ? (
-          <>{activePhase.title},<br /><em>{activeStatus === 'blocked' ? 'waiting on something.' : 'underway.'}</em></>
+          <>{activePhase.title},<br /><em>{{ blocked: 'waiting on something.', todo: 'up next.' }[activeStatus] ?? 'underway.'}</em></>
         ) : (
           <>Built,<br /><em>and measured.</em></>
         )}
