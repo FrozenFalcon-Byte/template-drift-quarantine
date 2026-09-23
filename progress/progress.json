@@ -5,7 +5,7 @@
     "started_at": "2026-09-23T12:33:49Z"
   },
   "focus": "Patent readiness: local LLM runs in progress; drafting the specification and claims",
-  "updated_at": "2026-09-23T13:23:11Z",
+  "updated_at": "2026-09-23T13:27:53Z",
   "phases": [
     {
       "id": "p0",
@@ -302,8 +302,9 @@
         {
           "id": "p8.1",
           "title": "Prior-art search (patents, papers, products) and claim chart",
-          "status": "active",
-          "updated_at": "2026-09-23T13:08:57Z"
+          "status": "done",
+          "note": "8 Google Patents queries + 8 patents read + products/papers; claim chart in docs/patent/prior-art.md",
+          "updated_at": "2026-09-23T13:27:52Z"
         },
         {
           "id": "p8.2",
@@ -350,8 +351,9 @@
         {
           "id": "p8.8",
           "title": "Draft specification and claims (India Form 2)",
-          "status": "todo",
-          "updated_at": "2026-09-23T13:08:57Z"
+          "status": "active",
+          "note": "docs/patent/specification.md: 15 claims, 3 figures",
+          "updated_at": "2026-09-23T13:27:53Z"
         }
       ]
     }
@@ -1012,6 +1014,18 @@
       "ts": "2026-09-23T13:23:11Z",
       "kind": "decision",
       "message": "Which LLM provider should the remap step use? → Free only: local Ollama (qwen2.5:7b); OpenRouter :free models allowed"
+    },
+    {
+      "ts": "2026-09-23T13:27:52Z",
+      "kind": "done",
+      "message": "Finished: Prior-art search (patents, papers, products) and claim chart — 8 Google Patents queries + 8 patents read + products/papers; claim chart in docs/patent/prior-art.md",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:27:53Z",
+      "kind": "start",
+      "message": "Started: Draft specification and claims (India Form 2) — docs/patent/specification.md: 15 claims, 3 figures",
+      "phase": "p8"
     }
   ]
 }
