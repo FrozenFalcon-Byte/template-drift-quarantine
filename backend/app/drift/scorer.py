@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from itertools import combinations
 from statistics import quantiles
 
-from .fingerprint import Fingerprint
+from .fingerprint import Fingerprint, violated
 
 WEIGHTS = {
     "field_set": 0.25,  # labels present vs. expected
@@ -15,7 +15,11 @@ WEIGHTS = {
     "pattern": 0.15,  # value format never seen for that field
     "nulls": 0.05,  # fields missing that are almost always present
     "order": 0.15,  # section set and label ordering
+    "relations": 0.25,  # value invariants learned from the corpus that this document breaks
 }
+# One field with an unseen kind or format is already strong evidence; counting
+# anomalies against a saturation point stops a wide template from diluting it.
+SATURATE = 3
 UNSEEN = 0.01  # a label, shape or kind rarer than this in the baseline counts as unseen
 KIND_PURITY = 0.9
 REQUIRED_NULL_RATE = 0.05
@@ -76,6 +80,9 @@ def score(doc: Fingerprint, base: Fingerprint, threshold: float | None = None) -
         if f["kind"] != "text" and b["shapes"].get(f["shape"], 0) < UNSEEN:
             pattern += 1
             reasons.append(f"{name} value '{f['sample']}' has unseen format {f['shape']}")
+        elif f.get("id_pattern") and b.get("id_patterns") and b["id_patterns"].get(f["id_pattern"], 0) < UNSEEN:
+            pattern += 1
+            reasons.append(f"{name} value '{f['sample']}' does not follow its identifier format")
     n_present = max(len(present), 1)
 
     required_missing = [n for n, f in fields.items() if f["null"] and base["fields"][n]["null_rate"] < REQUIRED_NULL_RATE]
@@ -97,11 +104,23 @@ def score(doc: Fingerprint, base: Fingerprint, threshold: float | None = None) -
             reasons.append(f"labels in '{sec}' are out of their usual order")
     order = 0.5 * section_dist + 0.5 * (max(order_dists) if order_dists else 0.0)
 
+    broken = 0
+    for inv in base.get("invariants", []):
+        if violated(inv, doc):
+            broken += 1
+            a, b, *c = inv["fields"]
+            reasons.append(f"{a} + {b} no longer equals {c[0]}" if inv["type"] == "sum"
+                           else f"{a} is now later than {b}")
+
+    def sat(count: int) -> float:
+        return min(1.0, count / min(SATURATE, n_present))
+
     components = {
         "field_set": round(field_set, 4),
-        "binding": round(binding / n_present, 4),
-        "type": round(type_ / n_present, 4),
-        "pattern": round(pattern / n_present, 4),
+        "binding": round(sat(binding), 4),
+        "type": round(sat(type_), 4),
+        "pattern": round(sat(pattern), 4),
+        "relations": round(min(1.0, broken / 2), 4),
         "nulls": round(len(required_missing) / max(len(fields), 1), 4),
         "order": round(order, 4),
     }

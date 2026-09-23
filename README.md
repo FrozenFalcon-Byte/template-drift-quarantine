@@ -13,33 +13,55 @@ temporary live dashboard tracks build progress.
 
 1. **Baseline** (`backend/app/drift/fingerprint.py`): per document type, learn
    labels and their frequency, which label each field is bound to, value kinds,
-   format patterns, null rates, and section/label ordering. Text and field schema
-   only; no OCR geometry.
+   format and identifier patterns, null rates, section/label ordering, and value
+   invariants discovered in the corpus (an amount that is the sum of two others,
+   a date that never precedes another). Text and field schema only; no OCR geometry.
 2. **Drift check** (`scorer.py`): weighted distance across field-set overlap,
-   label binding, type consistency, pattern conformance, required-field nulls
-   and ordering. Threshold = p99.5 of held-out clean scores + 0.02.
+   label binding, type consistency, pattern conformance, broken invariants,
+   required-field nulls and ordering. Threshold = p99.5 of held-out clean scores + 0.02.
 3. **Quarantine** (`gate.py`): documents over the threshold become QUARANTINED.
    `_deliver` is the only writer to the downstream table and refuses held documents.
 4. **Remap proposal** (`remap.py`): a LangGraph graph (propose → validate →
-   retry) asks Claude to align each template field with a label in *this*
+   retry) asks an LLM (via OpenRouter) to align each template field with a label in *this*
    document. A reviewer approves, edits or rejects it. On approval the document
    is re-extracted with that one-off patch and released. Patches are never reused.
 
 ## Results so far (synthetic, `scripts/measure.py`)
 
+Eight drift scenarios, including `label_reuse`: a field moves to a new label
+and its old label now holds a different value of the same kind. A template
+extractor reads that at full confidence, so it is the case confidence routing
+cannot catch.
+
 | | seed 0 | seed 1 |
 |---|---|---|
-| Silent errors that are high-confidence | 48.8% | 52.0% |
-| High-confidence silent errors caught | 100% | 100% |
-| Drifted docs with a wrong value, no detector | 35.6% | 35.3% |
-| Docs with wrong values caught by confidence routing | 58.4% | 54.3% |
-| Docs with wrong values caught by drift quarantine | 100% | 100% |
+| Silent errors that are high-confidence (≥ 0.8) | 60.3% | 61.3% |
+| High-confidence silent errors caught by quarantine | 92.1% | 93.2% |
+| Drifted docs with a wrong value, no detector | 43.4% | 42.9% |
+| Docs with wrong values caught by confidence routing (0.8) | 41.7% | 41.4% |
+| Docs with wrong values caught by drift quarantine | 93.9% | 94.6% |
+| Residual drifted docs still delivering a wrong value | 2.7% | 2.3% |
 | False quarantines on clean docs | 0% | 0% |
-| Benign drift quarantined anyway | 70.8% | 71.6% |
-| Median detector latency | 0.13 ms | — |
+| Benign drift quarantined anyway | 69.6% | 69.5% |
 
-These are upper bounds: the corpus and the detector were written together.
-Remap acceptance needs a live LLM run.
+Confidence routing at stricter thresholds, same documents (seed 0):
+
+| threshold | docs with errors caught | clean docs sent to review |
+|---|---|---|
+| 0.80 | 41.7% | 0% |
+| 0.90 | 70.3% | 0% |
+| 0.95 | 71.5% | 0% |
+| 0.99 | 100% | 100% |
+
+The roughly 22% of wrong values above 0.95 all come from label reuse.
+What quarantine still misses is label reuse on dates and counts where the new
+value has the same format, a plausible range and a valid order.
+
+Caveats: the corpus, extractor confidences and detector were written
+together, so these are upper bounds. In particular the extractor's confidence
+reflects how a value was found, which makes confidence routing look strong at
+0.9+. A real extractor on real vendor layout changes is needed before these
+numbers carry weight. Remap acceptance needs a live LLM run.
 
 ## Run
 
@@ -51,10 +73,10 @@ npm --prefix dashboard install
 scripts/measure.py        # technical-effect numbers
 ```
 
-Remap proposals need Anthropic credentials (`ANTHROPIC_API_KEY`). The model
-defaults to `claude-opus-5`; override with `TDQ_REMAP_MODEL`. Storage is SQLite
-at `data/tdq.sqlite3` unless `DATABASE_URL` points at Postgres
-(`postgresql+psycopg://...`).
+Remap proposals go through OpenRouter: set `OPENROUTER_API_KEY`. The model
+defaults to `anthropic/claude-sonnet-5`; any OpenRouter model with structured
+outputs works via `TDQ_REMAP_MODEL`. Storage is SQLite at `data/tdq.sqlite3`
+(`TDQ_DB_PATH` overrides the file).
 
 ## API
 

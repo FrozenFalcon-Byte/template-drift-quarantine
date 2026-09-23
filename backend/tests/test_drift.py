@@ -72,7 +72,7 @@ def test_clean_documents_score_below_threshold(invoice_baseline):
         assert not score(fingerprint(extract(d.render(), "invoice")), base, threshold).drifted
 
 
-@pytest.mark.parametrize("scenario", [s for s in SCENARIOS if s != "append_extra"])
+@pytest.mark.parametrize("scenario", [s for s in SCENARIOS if s not in ("append_extra", "label_reuse")])
 def test_structural_drift_is_flagged(invoice_baseline, scenario):
     base, threshold = invoice_baseline
     rng = random.Random(scenario)
@@ -90,3 +90,30 @@ def test_scorer_uses_no_layout_geometry(invoice_baseline):
     banned = {"bbox", "x", "y", "width", "height", "font", "page", "pixel"}
     keys = set(fp) | {k for f in fp["fields"].values() for k in f} | set(base) | {k for f in base["fields"].values() for k in f}
     assert not keys & banned
+
+
+def test_baseline_learns_value_invariants(invoice_baseline):
+    base, _ = invoice_baseline
+    invs = {(i["type"], tuple(i["fields"])) for i in base["invariants"]}
+    assert ("sum", ("subtotal", "tax", "total_amount")) in invs
+    assert ("before", ("invoice_date", "due_date")) in invs
+
+
+def _reused(field: str, seed: int):
+    """A label_reuse document whose reused label belongs to `field`."""
+    rng = random.Random(seed)
+    while True:
+        doc = inject_drift(generate("invoice", rng), "label_reuse", rng)
+        ex = extract(doc.render(), "invoice")
+        if ex.fields[field].normalized not in (None, doc.truth[field]):
+            return ex
+
+
+@pytest.mark.parametrize("field", ["total_amount", "tax", "subtotal", "invoice_number", "customer_id"])
+def test_label_reuse_with_confident_wrong_value_is_flagged(invoice_baseline, field):
+    """The old label now holds another value; the extractor reads it at full confidence."""
+    base, threshold = invoice_baseline
+    for seed in range(10):
+        ex = _reused(field, seed)
+        assert ex.fields[field].confidence >= 0.95
+        assert score(fingerprint(ex), base, threshold).drifted

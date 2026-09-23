@@ -86,6 +86,17 @@ def shape(value: str | None) -> str | None:
     return "".join(out)
 
 
+def id_pattern(value: str | None) -> str | None:
+    """An identifier's exact format: letters kept, each digit as 9 ('INV-20431' -> 'INV-99999').
+
+    Identifiers of one field share a prefix and length, so this is much tighter
+    than `shape`, and still says nothing about the particular number.
+    """
+    if value is None:
+        return None
+    return re.sub(r"\d", "9", value.strip())
+
+
 def normalize(value: str | None, kind: Kind) -> str | None:
     """Canonical form used to compare an extracted value with ground truth."""
     if value is None:

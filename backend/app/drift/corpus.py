@@ -42,7 +42,7 @@ SECTION_ALIASES = {
 # only a label for reporting; measured ground truth decides per document.
 SCENARIOS = (
     "relabel_insert", "relabel_swap", "section_redesign", "move_field",
-    "reformat", "append_extra", "relabel_only",
+    "reformat", "append_extra", "relabel_only", "label_reuse",
 )
 
 
@@ -225,6 +225,22 @@ class _Drifter:
         self.rename(section.lines[j])
         section.lines[i], section.lines[j] = section.lines[j], section.lines[i]
         self.doc.drift.append(f"swapped positions {i + 1} and {j + 1} in {section.name}")
+
+    def label_reuse(self) -> None:
+        """The field moves to a new label and its old label now carries a
+        different value of the same kind (e.g. 'Total' becomes the pre-tax
+        figure and the grand total moves to 'Amount Due'). A label-anchored
+        extractor reads the old label at full confidence and is wrong."""
+        section, i = self.rng.choice([(s, i) for s, i in self._field_lines()
+                                      if self.kinds[s.lines[i].field] in ("money", "date", "id", "int")])
+        line = section.lines[i]
+        old, kind = line.label, self.kinds[line.field]
+        value = line.value
+        while normalize(value, kind) == normalize(line.value, kind):
+            value = _extra_value(kind, self.rng)
+        self.rename(line)
+        section.lines.insert(i, Line(old, value))
+        self.doc.drift.append(f"'{old}' reused at position {i + 1} of {section.name} for a different {kind} value")
 
     def section_redesign(self) -> None:
         section = self.rng.choice(self.doc.sections)

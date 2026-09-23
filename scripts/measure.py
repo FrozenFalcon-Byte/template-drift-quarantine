@@ -41,6 +41,11 @@ def main() -> None:
     print(f"False quarantines on clean docs:                                  {m['false_quarantine']}%")
     print(f"Benign drift (no wrong values) quarantined anyway:                {c['benign_drift_quarantined_pct']}%")
     print(f"Median detector latency:                                          {m['detection_latency']} ms")
+    print("\nConfidence routing as its threshold tightens (same documents):")
+    print("  threshold  docs-with-errors caught  errors still above it  clean docs sent to review")
+    for row in result["confidence_sweep"]:
+        print(f"  {row['threshold']:>9}  {row['docs_with_errors_caught_pct']:>22}%  "
+              f"{row['errors_above_threshold_pct']:>20}%  {row['clean_docs_routed_pct']:>24}%")
     print(f"\nfull results: {out.relative_to(ROOT)}")
 
     if args.push:

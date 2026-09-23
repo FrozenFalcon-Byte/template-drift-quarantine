@@ -25,6 +25,7 @@ from .fingerprint import fingerprint, learn_baseline
 from .scorer import calibrate, score
 
 CONF_THRESHOLD = 0.8
+CONF_SWEEP = (0.8, 0.85, 0.9, 0.95, 0.99)  # how the confidence-routing baseline fares as it gets stricter
 BENIGN_SCENARIOS = {"reformat", "append_extra", "relabel_only"}  # layout changed; values may still be right
 
 
@@ -45,6 +46,7 @@ class TypeResult:
     benign_no_error_docs: int
     benign_no_error_flagged: int
     latencies_ms: list[float] = field(default_factory=list, repr=False)
+    sweep: dict[float, dict[str, int]] = field(default_factory=dict)
     by_scenario: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
@@ -60,9 +62,16 @@ def run_type(doc_type: str, n_train: int = 300, n_calib: int = 150, n_clean: int
         s = score(fingerprint(ex), base, threshold)
         return ex, s, (time.perf_counter() - t0) * 1000
 
+    def min_conf(ex) -> float:
+        return min((f.confidence for f in ex.fields.values() if f.value is not None), default=1.0)
+
+    sweep = {t: Counter() for t in CONF_SWEEP}
     clean_flagged = 0
     for d in make_corpus(doc_type, n_clean, seed + 2):
-        clean_flagged += check(d.render())[1].drifted
+        ex, s, _ = check(d.render())
+        clean_flagged += s.drifted
+        for t in CONF_SWEEP:
+            sweep[t]["clean_routed"] += min_conf(ex) < t
 
     c: Counter = Counter()
     per: dict[str, Counter] = defaultdict(Counter)
@@ -75,6 +84,11 @@ def run_type(doc_type: str, n_train: int = 300, n_calib: int = 150, n_clean: int
         high = [f for f in wrong if f.confidence >= CONF_THRESHOLD]
         conf_routed = any(f.confidence < CONF_THRESHOLD for f in ex.fields.values() if f.value is not None)
         c["flagged"] += s.drifted
+        for t in CONF_SWEEP:
+            sweep[t]["drifted_routed"] += min_conf(ex) < t
+            if wrong:
+                sweep[t]["docs_err_routed"] += min_conf(ex) < t
+                sweep[t]["high_errors"] += sum(f.confidence >= t for f in wrong)
         c["errors"] += len(wrong)
         c["high"] += len(high)
         c["high_caught"] += len(high) if s.drifted else 0
@@ -95,7 +109,8 @@ def run_type(doc_type: str, n_train: int = 300, n_calib: int = 150, n_clean: int
     return TypeResult(
         doc_type, threshold, n_clean, n_drift, c["errors"], c["high"], c["high_caught"],
         c["docs_err"], c["docs_err_caught"], c["docs_err_conf"], c["flagged"], clean_flagged,
-        c["benign"], c["benign_flagged"], lat, {k: dict(v) for k, v in per.items()},
+        c["benign"], c["benign_flagged"], lat,
+        by_scenario={k: dict(v) for k, v in per.items()}, sweep={t: dict(v) for t, v in sweep.items()},
     )
 
 
@@ -126,9 +141,24 @@ def summarize(results: list[TypeResult]) -> dict:
             "caught_by_drift_quarantine_pct": pct(tot["docs_with_errors_caught"], tot["docs_with_errors"]),
             "benign_drift_quarantined_pct": pct(tot["benign_no_error_flagged"], tot["benign_no_error_docs"]),
         },
-        "per_type": [{k: v for k, v in asdict(r).items() if k != "latencies_ms"} for r in results],
+        "confidence_sweep": [_sweep_row(t, results, tot) for t in CONF_SWEEP],
+        "per_type": [{k: v for k, v in asdict(r).items() if k not in ("latencies_ms", "sweep")} for r in results],
         "scenarios": list(SCENARIOS),
         "conf_threshold": CONF_THRESHOLD,
+    }
+
+
+def _sweep_row(t: float, results: list[TypeResult], tot: Counter) -> dict:
+    """Confidence routing at threshold t, against the same documents."""
+    sw = Counter()
+    for r in results:
+        sw.update(r.sweep[t])
+    return {
+        "threshold": t,
+        "docs_with_errors_caught_pct": pct(sw["docs_err_routed"], tot["docs_with_errors"]),
+        "errors_above_threshold_pct": pct(sw["high_errors"], tot["silent_errors"]),
+        "drifted_docs_routed_pct": pct(sw["drifted_routed"], tot["drifted_docs"]),
+        "clean_docs_routed_pct": pct(sw["clean_routed"], tot["clean_docs"]),
     }
 
 

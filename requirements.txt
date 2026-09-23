@@ -1,9 +1,7 @@
-anthropic==1.8.0
 fastapi==0.141.1
 httpx==0.28.1
 langchain-core==1.6.4
 langgraph==1.2.12
-psycopg[binary]==3.3.6
 pydantic==2.13.5
 pytest==9.1.1
 SQLAlchemy==2.0.54

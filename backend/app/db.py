@@ -1,6 +1,4 @@
-"""Persistence. SQLite by default; set DATABASE_URL for Postgres, e.g.
-postgresql+psycopg://user:pass@host:5432/tdq
-"""
+"""Persistence: SQLite at data/tdq.sqlite3 (TDQ_DB_PATH overrides the file)."""
 
 from __future__ import annotations
 
@@ -15,7 +13,7 @@ from sqlalchemy import JSON, Boolean, DateTime, Enum, Float, ForeignKey, Integer
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
-DEFAULT_URL = f"sqlite:///{Path(__file__).resolve().parents[2] / 'data' / 'tdq.sqlite3'}"
+DEFAULT_PATH = Path(__file__).resolve().parents[2] / "data" / "tdq.sqlite3"
 
 
 def now() -> datetime:
@@ -108,14 +106,15 @@ class AuditEvent(Base):
 
 
 def make_engine(url: str | None = None):
-    url = url or os.environ.get("DATABASE_URL", DEFAULT_URL)
-    if url.startswith("sqlite:///") and ":memory:" not in url:
+    """SQLite engine; `url` is for tests (e.g. sqlite:///:memory:)."""
+    url = url or f"sqlite:///{os.environ.get('TDQ_DB_PATH', DEFAULT_PATH)}"
+    if not url.startswith("sqlite"):
+        raise ValueError("storage is SQLite only")
+    kwargs: dict[str, Any] = {"connect_args": {"check_same_thread": False}}
+    if ":memory:" in url:
+        kwargs["poolclass"] = StaticPool
+    else:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-    kwargs: dict[str, Any] = {}
-    if url.startswith("sqlite"):
-        kwargs["connect_args"] = {"check_same_thread": False}
-        if ":memory:" in url:
-            kwargs["poolclass"] = StaticPool
     engine = create_engine(url, **kwargs)
     Base.metadata.create_all(engine)
     return engine

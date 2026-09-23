@@ -85,7 +85,7 @@ def seed() -> Tracker:
                 "Data types and value patterns (regex / format)",
                 "Null rates",
                 "Relative ordering and section structure",
-                "Persist fingerprints in Postgres",
+                "Persist fingerprints in SQLite",
             ], step=1),
             phase("p3", "Drift scorer", "Distance between a document's fingerprint and the template baseline.", [
                 "Field-set overlap score",

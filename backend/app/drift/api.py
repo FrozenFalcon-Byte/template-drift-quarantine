@@ -164,7 +164,7 @@ def get_document(doc_id: str, s: Session = Depends(session)) -> dict[str, Any]:
 @router.post("/documents/{doc_id}/remap", status_code=201)
 def propose_remap(doc_id: str, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
     if p.proposer is None:
-        raise HTTPException(503, "remap proposals need an LLM; set ANTHROPIC_API_KEY and restart")
+        raise HTTPException(503, "remap proposals need an LLM; set OPENROUTER_API_KEY and restart")
     return proposal_view(_gate(p.propose, doc_id))
 
 

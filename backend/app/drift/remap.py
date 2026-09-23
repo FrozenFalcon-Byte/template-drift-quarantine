@@ -25,7 +25,7 @@ from .corpus import parse
 from .doctypes import DOC_TYPES
 
 MAX_ATTEMPTS = 3
-DEFAULT_MODEL = "claude-opus-5"
+DEFAULT_MODEL = "anthropic/claude-sonnet-5"  # any OpenRouter model id with structured outputs
 
 
 class RemapError(RuntimeError):
@@ -200,64 +200,97 @@ class GraphProposer:
         return RemapResult(mapping, out.summary, self.llm.model, state["attempts"], errors)
 
 
-# ------------------------------------------------------------------ Claude
+# ------------------------------------------------------------------ OpenRouter
 
-class ClaudeLLM:
-    """Claude via the Anthropic SDK with structured output.
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-    Server-side refusal fallbacks are on, so a policy decline is retried on a
-    fallback model within the same call instead of failing the proposal.
+
+def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """The model's JSON schema in the strict-mode subset: every property
+    required, no extra keys, no numeric bounds (pydantic re-checks those)."""
+    def walk(node: Any) -> Any:
+        if isinstance(node, dict):
+            node = {k: walk(v) for k, v in node.items()
+                    if k not in ("minimum", "maximum", "title", "default")}
+            if node.get("type") == "object":
+                node["additionalProperties"] = False
+                node["required"] = list(node.get("properties", {}))
+            return node
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+    return walk(model.model_json_schema())
+
+
+class OpenRouterLLM:
+    """Any OpenRouter model with structured (JSON schema) output.
+
+    Routing is restricted to providers that honour the response schema, and
+    the reply is validated with pydantic before it reaches the graph.
     """
 
-    def __init__(self, model: str | None = None, effort: str = "medium") -> None:
-        import anthropic
+    def __init__(self, model: str | None = None, api_key: str | None = None, timeout: float = 120) -> None:
+        import httpx
 
-        self.client = anthropic.Anthropic()
+        key = api_key or os.environ.get("OPENROUTER_API_KEY")
+        if not key:
+            raise RemapError("no OpenRouter credentials; set OPENROUTER_API_KEY")
         self.model = model or os.environ.get("TDQ_REMAP_MODEL", DEFAULT_MODEL)
-        self.effort = effort
+        self.client = httpx.Client(timeout=timeout, headers={
+            "Authorization": f"Bearer {key}",
+            "X-Title": "Template-Drift Quarantine",
+        })
+        self.schema = strict_schema(RemapOutput)
 
     def complete(self, system: str, user: str) -> RemapOutput:
-        import anthropic
+        import httpx
 
+        body = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "response_format": {"type": "json_schema",
+                                "json_schema": {"name": "remap", "strict": True, "schema": self.schema}},
+            "provider": {"require_parameters": True},
+            "temperature": 0,
+            "max_tokens": 8000,
+        }
         try:
-            response = self._call(system, user)
-        except anthropic.AuthenticationError as exc:
-            raise RemapError("Anthropic credentials invalid") from exc
-        except TypeError as exc:
-            # The SDK raises TypeError when no credential source resolves at all.
-            if "authentication method" not in str(exc):
-                raise
-            raise RemapError("no Anthropic credentials; set ANTHROPIC_API_KEY") from exc
-        except anthropic.RateLimitError as exc:
-            raise RemapError("rate limited by the Anthropic API; retry shortly") from exc
-        except anthropic.APIStatusError as exc:
-            raise RemapError(f"Anthropic API error {exc.status_code}: {exc.message}") from exc
-        except anthropic.APIConnectionError as exc:
-            raise RemapError("could not reach the Anthropic API") from exc
-        if response.stop_reason == "refusal":
-            raise RemapError(f"model declined: {getattr(response.stop_details, 'explanation', None)}")
-        if response.parsed_output is None:
-            raise RemapError(f"no structured output (stop_reason={response.stop_reason})")
-        return response.parsed_output
+            r = self.client.post(OPENROUTER_URL, json=body)
+        except httpx.HTTPError as exc:
+            raise RemapError(f"could not reach OpenRouter: {exc}") from exc
+        if r.status_code == 401:
+            raise RemapError("OpenRouter credentials invalid")
+        if r.status_code == 402:
+            raise RemapError("OpenRouter account is out of credits")
+        if r.status_code == 429:
+            raise RemapError("rate limited by OpenRouter; retry shortly")
+        data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        if r.status_code >= 400 or "error" in data:
+            msg = (data.get("error") or {}).get("message") or r.text[:200]
+            raise RemapError(f"OpenRouter error {r.status_code}: {msg}")
+        choice = (data.get("choices") or [{}])[0]
+        content = (choice.get("message") or {}).get("content")
+        if not content:
+            raise RemapError(f"no output from {self.model} (finish_reason={choice.get('finish_reason')})")
+        self.model = data.get("model", self.model)  # the model OpenRouter actually served
+        try:
+            return RemapOutput.model_validate_json(_strip_fences(content))
+        except ValueError as exc:
+            raise RemapError(f"{self.model} returned output that does not fit the schema: {exc}") from exc
 
-    def _call(self, system: str, user: str):
-        return self.client.beta.messages.parse(
-            model=self.model,
-            max_tokens=16000,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-            output_format=RemapOutput,
-            output_config={"effort": self.effort},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
+
+def _strip_fences(text: str) -> str:
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1].rsplit("```", 1)[0]
+    return text
 
 
 def default_proposer() -> RemapProposer | None:
-    """A Claude-backed proposer, or None when no Anthropic credentials are set up."""
+    """An OpenRouter-backed proposer, or None when OPENROUTER_API_KEY is not set."""
     if os.environ.get("TDQ_REMAP_DISABLED"):
         return None
     try:
-        return GraphProposer(ClaudeLLM())
-    except Exception:  # missing SDK or credentials
+        return GraphProposer(OpenRouterLLM())
+    except RemapError:
         return None
