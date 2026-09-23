@@ -17,16 +17,16 @@ import json
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Any, Protocol, TypedDict
+from typing import Any, Literal, Optional, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 
 from .corpus import parse
 from .doctypes import DOC_TYPES
 
 MAX_ATTEMPTS = 3
-DEFAULT_MODEL = "anthropic/claude-sonnet-5"  # any OpenRouter model id with structured outputs
+DEFAULT_MODEL = "qwen2.5:7b"  # local Ollama; see PROVIDERS
 
 
 class RemapError(RuntimeError):
@@ -81,6 +81,26 @@ class FieldMapping(BaseModel):
 class RemapOutput(BaseModel):
     mappings: list[FieldMapping]
     summary: str = Field(description="One or two sentences describing what changed in this document's layout")
+
+
+def constrained_output(ctx: RemapContext) -> type[BaseModel]:
+    """RemapOutput narrowed to this document: `field` must be a template field and
+    `label` one of the labels observed in this document (or null). Providers that
+    decode against the JSON schema can then only emit valid mappings."""
+    fields = tuple(dict.fromkeys(s["field"] for s in ctx.schema))
+    labels = tuple(dict.fromkeys(o["label"] for o in ctx.observed))
+    if not fields or not labels:
+        return RemapOutput
+    mapping = create_model(
+        "FieldMapping",
+        field=(Literal[fields], Field(description="Template field name")),  # type: ignore[valid-type]
+        label=(Optional[Literal[labels]],  # type: ignore[valid-type]  # noqa: UP045
+               Field(description="Label in THIS document holding the field's value; null if absent")),
+        confidence=(float, Field(ge=0, le=1)),
+        reason=(str, Field(description="One short sentence citing the label and value evidence")),
+    )
+    return create_model("RemapOutput", mappings=(list[mapping], ...),  # type: ignore[valid-type]
+                        summary=(str, Field(description="What changed in this document's layout")))
 
 
 @dataclass
@@ -168,11 +188,17 @@ class _State(TypedDict, total=False):
 
 
 def build_graph(llm: LLM):
+    def ask(ctx: RemapContext, user: str) -> RemapOutput:
+        if hasattr(llm, "structured"):  # schema-constrained decoding over this document's labels
+            out = llm.structured(SYSTEM, user, constrained_output(ctx))
+            return RemapOutput.model_validate(out.model_dump())
+        return llm.complete(SYSTEM, user)
+
     def propose(state: _State) -> _State:
         user = build_prompt(state["ctx"], state.get("errors") or None)
         attempts = state.get("attempts", 0) + 1
         try:
-            return {"output": llm.complete(SYSTEM, user), "attempts": attempts}
+            return {"output": ask(state["ctx"], user), "attempts": attempts}
         except MalformedOutput as exc:
             if attempts >= MAX_ATTEMPTS and state.get("output") is None:
                 raise
@@ -217,9 +243,17 @@ class GraphProposer:
         return RemapResult(mapping, out.summary, self.llm.model, state["attempts"], errors)
 
 
-# ------------------------------------------------------------------ OpenRouter
+# ------------------------------------------------------------------ LLM client (free providers)
 
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+# Only free LLMs are used. Local Ollama is the default; OpenRouter is allowed
+# for ':free' models only; any other OpenAI-compatible free tier (Groq, Gemini)
+# works through TDQ_LLM_BASE_URL + TDQ_LLM_API_KEY.
+PROVIDERS = {
+    "ollama": {"base_url": "http://localhost:11434/v1", "key_env": None, "model": "qwen2.5:7b"},
+    "openrouter": {"base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY",
+                   "model": "qwen/qwen3.8-27b:free"},
+    "custom": {"base_url": None, "key_env": "TDQ_LLM_API_KEY", "model": None},
+}
 
 
 def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
@@ -239,66 +273,92 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
     return walk(model.model_json_schema())
 
 
-class OpenRouterLLM:
-    """Any OpenRouter model with structured (JSON schema) output.
+class ChatLLM:
+    """An OpenAI-compatible chat endpoint with JSON-schema output, validated with pydantic.
 
-    Routing is restricted to providers that honour the response schema, and
-    the reply is validated with pydantic before it reaches the graph.
+    provider: 'ollama' (local, default), 'openrouter' (':free' models only) or
+    'custom' (TDQ_LLM_BASE_URL). Paid OpenRouter models are refused.
     """
 
-    def __init__(self, model: str | None = None, api_key: str | None = None, timeout: float = 180,
+    def __init__(self, model: str | None = None, provider: str | None = None, api_key: str | None = None,
+                 base_url: str | None = None, timeout: float = 600,
                  backoff: tuple[float, ...] = (5, 20, 60)) -> None:
         import httpx
 
-        key = api_key or os.environ.get("OPENROUTER_API_KEY")
-        if not key:
-            raise RemapError("no OpenRouter credentials; set OPENROUTER_API_KEY")
-        self.model = model or os.environ.get("TDQ_REMAP_MODEL", DEFAULT_MODEL)
-        self.client = httpx.Client(timeout=timeout, headers={
-            "Authorization": f"Bearer {key}",
-            "X-Title": "Template-Drift Quarantine",
-        })
-        self.schema = strict_schema(RemapOutput)
+        self.provider = provider or os.environ.get("TDQ_LLM_PROVIDER", "ollama")
+        if self.provider not in PROVIDERS:
+            raise RemapError(f"unknown LLM provider {self.provider!r}; use one of {sorted(PROVIDERS)}")
+        conf = PROVIDERS[self.provider]
+        self.base_url = (base_url or os.environ.get("TDQ_LLM_BASE_URL") or conf["base_url"] or "").rstrip("/")
+        if not self.base_url:
+            raise RemapError("set TDQ_LLM_BASE_URL for the custom provider")
+        self.model = model or os.environ.get("TDQ_REMAP_MODEL") or conf["model"]
+        if not self.model:
+            raise RemapError("set TDQ_REMAP_MODEL")
+        if self.provider == "openrouter" and not self.model.endswith(":free"):
+            raise RemapError(f"{self.model} is a paid OpenRouter model; only ':free' models are allowed")
+        key = api_key or (os.environ.get(conf["key_env"]) if conf["key_env"] else None)
+        if conf["key_env"] and not key:
+            raise RemapError(f"no credentials for {self.provider}; set {conf['key_env']}")
+        headers = {"X-Title": "Template-Drift Quarantine"}
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        self.client = httpx.Client(timeout=timeout, headers=headers)
         self.backoff = backoff
 
     def complete(self, system: str, user: str) -> RemapOutput:
+        return self.structured(system, user, RemapOutput)
+
+    def structured(self, system: str, user: str, output: type[BaseModel]) -> Any:
+        """One chat call whose reply must validate as `output`."""
         import httpx
 
-        body = {
+        schema = strict_schema(output)
+        body: dict[str, Any] = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "response_format": {"type": "json_schema",
-                                "json_schema": {"name": "remap", "strict": True, "schema": self.schema}},
-            "provider": {"require_parameters": True},
+                                "json_schema": {"name": output.__name__.lower(), "strict": True, "schema": schema}},
             "max_tokens": int(os.environ.get("TDQ_REMAP_MAX_TOKENS", "4000")),
+            "temperature": 0,
         }
+        if self.provider == "openrouter":
+            body["provider"] = {"require_parameters": True}
+            del body["temperature"]
+        url = f"{self.base_url}/chat/completions"
         for wait in (*self.backoff, None):
             try:
-                r = self.client.post(OPENROUTER_URL, json=body)
+                r = self.client.post(url, json=body)
             except httpx.HTTPError as exc:
-                raise RemapError(f"could not reach OpenRouter: {exc}") from exc
+                raise RemapError(f"could not reach {self.provider} at {self.base_url}: {exc}") from exc
             if r.status_code != 429 or wait is None:
                 break
             time.sleep(float(r.headers.get("retry-after") or wait))
         if r.status_code == 401:
-            raise RemapError("OpenRouter credentials invalid")
+            raise RemapError(f"{self.provider} credentials invalid")
         if r.status_code == 402:
-            raise RemapError("OpenRouter account is out of credits")
+            raise RemapError(f"{self.provider} refused the request as needing payment")
         if r.status_code == 429:
-            raise RemapError("rate limited by OpenRouter; retry shortly")
+            raise RemapError(f"rate limited by {self.provider}; retry shortly")
         data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
         if r.status_code >= 400 or "error" in data:
-            msg = (data.get("error") or {}).get("message") or r.text[:200]
-            raise RemapError(f"OpenRouter error {r.status_code}: {msg}")
+            err = data.get("error")
+            msg = (err.get("message") if isinstance(err, dict) else err) or r.text[:200]
+            raise RemapError(f"{self.provider} error {r.status_code}: {msg}")
         choice = (data.get("choices") or [{}])[0]
         content = (choice.get("message") or {}).get("content")
         if not content:
             raise RemapError(f"no output from {self.model} (finish_reason={choice.get('finish_reason')})")
-        self.model = data.get("model", self.model)  # the model OpenRouter actually served
+        self.model = data.get("model", self.model)  # the model actually served
         try:
-            return RemapOutput.model_validate_json(_strip_fences(content))
+            return output.model_validate_json(_strip_fences(content))
         except ValueError as exc:
             raise MalformedOutput(f"{self.model} returned output that does not fit the schema: {exc}") from exc
+
+
+def OpenRouterLLM(model: str | None = None, api_key: str | None = None, **kw: Any) -> ChatLLM:  # noqa: N802
+    """ChatLLM on OpenRouter's free models."""
+    return ChatLLM(model=model, provider="openrouter", api_key=api_key, **kw)
 
 
 def _strip_fences(text: str) -> str:
@@ -309,10 +369,10 @@ def _strip_fences(text: str) -> str:
 
 
 def default_proposer() -> RemapProposer | None:
-    """An OpenRouter-backed proposer, or None when OPENROUTER_API_KEY is not set."""
+    """A proposer on the configured free LLM (local Ollama by default), or None if it can't be set up."""
     if os.environ.get("TDQ_REMAP_DISABLED"):
         return None
     try:
-        return GraphProposer(OpenRouterLLM())
+        return GraphProposer(ChatLLM())
     except RemapError:
         return None

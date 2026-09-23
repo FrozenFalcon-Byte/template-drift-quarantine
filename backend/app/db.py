@@ -61,6 +61,9 @@ class Document(Base):
     # document for audit; never looked up for any other document.
     patch: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     source_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Documents screened together share a batch; one drifted member can hold the rest.
+    batch_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    hold_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)  # "drift" | "batch"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -117,7 +120,21 @@ def make_engine(url: str | None = None):
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(url, **kwargs)
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
     return engine
+
+
+def _add_missing_columns(engine) -> None:
+    """SQLite has no migrations here; add nullable columns introduced after a database was created."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in have and col.nullable:
+                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}'))
 
 
 def make_sessionmaker(url: str | None = None) -> sessionmaker:

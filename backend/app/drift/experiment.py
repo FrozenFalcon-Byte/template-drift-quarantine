@@ -4,7 +4,8 @@ Runs the same documents through three arrangements and counts wrong values
 that reach downstream:
 
   * no detector            - every extraction is delivered
-  * confidence routing     - a field under CONF_THRESHOLD sends the document to review
+  * confidence routing     - a field under CONF_THRESHOLD, or an empty required
+                             field, sends the document to review (standard IDP practice)
   * drift quarantine       - this system's fingerprint check and gate
 
 A "silent error" is a non-null extracted value that differs from ground
@@ -51,19 +52,23 @@ class TypeResult:
 
 
 def run_type(doc_type: str, n_train: int = 300, n_calib: int = 150, n_clean: int = 500,
-             n_drift: int = 700, seed: int = 0) -> TypeResult:
-    base = learn_baseline([extract(d.render(), doc_type) for d in make_corpus(doc_type, n_train, seed)])
-    threshold = calibrate([score(fingerprint(extract(d.render(), doc_type)), base).score
+             n_drift: int = 700, seed: int = 0, extractor=extract, threshold_scale: float = 1.0) -> TypeResult:
+    base = learn_baseline([extractor(d.render(), doc_type) for d in make_corpus(doc_type, n_train, seed)])
+    threshold = calibrate([score(fingerprint(extractor(d.render(), doc_type)), base).score
                            for d in make_corpus(doc_type, n_calib, seed + 1)])
+    threshold = round(threshold * threshold_scale, 4)
+    required = {f.name for f in DOC_TYPES[doc_type].fields if not f.null_rate}
 
     def check(text: str):
-        ex = extract(text, doc_type)
+        ex = extractor(text, doc_type)
         t0 = time.perf_counter()
         s = score(fingerprint(ex), base, threshold)
         return ex, s, (time.perf_counter() - t0) * 1000
 
     def min_conf(ex) -> float:
-        return min((f.confidence for f in ex.fields.values() if f.value is not None), default=1.0)
+        """Lowest field confidence; an empty required field counts as zero."""
+        return min((0.0 if f.value is None else f.confidence for f in ex.fields.values()
+                    if f.value is not None or f.name in required), default=1.0)
 
     sweep = {t: Counter() for t in CONF_SWEEP}
     clean_flagged = 0
@@ -82,7 +87,7 @@ def run_type(doc_type: str, n_train: int = 300, n_calib: int = 150, n_clean: int
         truth = d.truth
         wrong = [f for f in ex.fields.values() if f.normalized is not None and f.normalized != truth[f.name]]
         high = [f for f in wrong if f.confidence >= CONF_THRESHOLD]
-        conf_routed = any(f.confidence < CONF_THRESHOLD for f in ex.fields.values() if f.value is not None)
+        conf_routed = min_conf(ex) < CONF_THRESHOLD
         c["flagged"] += s.drifted
         for t in CONF_SWEEP:
             sweep[t]["drifted_routed"] += min_conf(ex) < t
@@ -163,4 +168,5 @@ def _sweep_row(t: float, results: list[TypeResult], tot: Counter) -> dict:
 
 
 def run_all(seed: int = 0, **kw) -> dict:
+    """All document types; pass extractor=extract_regex for the regex-template engine."""
     return summarize([run_type(t, seed=seed, **kw) for t in DOC_TYPES])

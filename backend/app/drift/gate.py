@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db import AuditEvent, Baseline, DocState, Document, DownstreamRecord, RemapProposal, now
+from ..db import AuditEvent, Baseline, DocState, Document, DownstreamRecord, RemapProposal, new_id, now
 from .extract import Extraction, extract
 from .fingerprint import fingerprint, learn_baseline
 from .remap import RemapContext, RemapError, RemapProposer
@@ -90,23 +90,70 @@ class Pipeline:
     # ------------------------------------------------------------ steps 2 + 3
 
     def ingest(self, doc_type: str, text: str, source_ref: str | None = None) -> Document:
+        doc, ex, drift = self._screen(doc_type, text, source_ref)
+        if drift.drifted:
+            self._hold(doc, "drift", drift)
+        else:
+            self._deliver(doc, ex.values(), via="pass")
+        self.s.commit()
+        return doc
+
+    def ingest_batch(self, doc_type: str, texts: list[str], source_ref: str | None = None,
+                     hold_batch: bool = True) -> list[Document]:
+        """Screen documents that arrived together before any of them is delivered.
+
+        With `hold_batch`, one drifted document holds the whole batch: its
+        siblings passed the check on their own, but they come from the same
+        source at the same time, so none is delivered until a reviewer releases
+        them (release_held) or the drifted ones are resolved.
+        """
+        if not texts:
+            raise GateError("empty batch")
+        batch_id = new_id()
+        screened = [self._screen(doc_type, t, source_ref, batch_id) for t in texts]
+        drifted = [doc.id for doc, _, drift in screened if drift.drifted]
+        for doc, ex, drift in screened:
+            if drift.drifted:
+                self._hold(doc, "drift", drift)
+            elif drifted and hold_batch:
+                doc.state, doc.hold_reason = DocState.QUARANTINED, "batch"
+                self._audit(doc.id, "held_with_batch", {"batch_id": batch_id, "drifted_siblings": drifted})
+            else:
+                self._deliver(doc, ex.values(), via="pass")
+        self._audit(None, "batch_screened", {"batch_id": batch_id, "documents": len(texts), "drifted": drifted,
+                                             "held_whole_batch": bool(drifted and hold_batch)})
+        self.s.commit()
+        return [doc for doc, _, _ in screened]
+
+    def release_held(self, doc_id: str, reviewer: str, note: str | None = None) -> Document:
+        """Release a document held only because a sibling in its batch drifted."""
+        doc = self._get(doc_id)
+        if doc.state is not DocState.QUARANTINED or doc.hold_reason != "batch":
+            raise GateError(f"document {doc_id} is not held by its batch; drifted documents need a remap decision")
+        doc.state = DocState.RELEASED
+        self._audit(doc.id, "released_from_batch", {"reviewer": reviewer, "note": note, "batch_id": doc.batch_id})
+        self._deliver(doc, {n: f["normalized"] for n, f in doc.extraction["fields"].items()}, via="batch_release")
+        self.s.commit()
+        return doc
+
+    def _screen(self, doc_type: str, text: str, source_ref: str | None,
+                batch_id: str | None = None) -> tuple[Document, Extraction, DriftScore]:
         base = self.baseline(doc_type)
         ex = extract(text, doc_type)
         fp = fingerprint(ex)
         drift = score(fp, base.fingerprint, base.threshold)
         doc = Document(
-            doc_type=doc_type, text=text, baseline_id=base.id, source_ref=source_ref,
-            extraction=extraction_dict(ex), fingerprint=fp, drift=drift.as_dict(),
-            state=DocState.QUARANTINED if drift.drifted else DocState.PASSED,
+            doc_type=doc_type, text=text, baseline_id=base.id, source_ref=source_ref, batch_id=batch_id,
+            extraction=extraction_dict(ex), fingerprint=fp, drift=drift.as_dict(), state=DocState.PASSED,
         )
         self.s.add(doc)
         self.s.flush()
-        if drift.drifted:
-            self._audit(doc.id, "quarantined", {"score": drift.score, "threshold": base.threshold, "reasons": drift.reasons[:8]})
-        else:
-            self._deliver(doc, ex.values(), via="pass")
-        self.s.commit()
-        return doc
+        return doc, ex, drift
+
+    def _hold(self, doc: Document, reason: str, drift: DriftScore) -> None:
+        doc.state, doc.hold_reason = DocState.QUARANTINED, reason
+        self._audit(doc.id, "quarantined", {"score": drift.score, "threshold": drift.threshold,
+                                            "reasons": drift.reasons[:8], "batch_id": doc.batch_id})
 
     def _deliver(self, doc: Document, values: dict[str, Any], via: str) -> None:
         if doc.state not in DELIVERABLE:

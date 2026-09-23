@@ -4,8 +4,8 @@
     "tagline": "Catch document layouts that drift, hold the document back, and propose a field remap for a human to approve.",
     "started_at": "2026-09-23T12:33:49Z"
   },
-  "focus": "Patent readiness: prior-art search, then proving each claimed effect",
-  "updated_at": "2026-09-23T13:12:17Z",
+  "focus": "Patent readiness: local LLM runs in progress; drafting the specification and claims",
+  "updated_at": "2026-09-23T13:23:11Z",
   "phases": [
     {
       "id": "p0",
@@ -308,8 +308,9 @@
         {
           "id": "p8.2",
           "title": "Live LLM remap accuracy and acceptance (OpenRouter)",
-          "status": "todo",
-          "updated_at": "2026-09-23T13:08:57Z"
+          "status": "active",
+          "note": "local Ollama qwen2.5:7b, schema-constrained to the document's labels",
+          "updated_at": "2026-09-23T13:23:10Z"
         },
         {
           "id": "p8.3",
@@ -321,26 +322,30 @@
         {
           "id": "p8.4",
           "title": "Independent drift corpus written by a different LLM",
-          "status": "todo",
-          "updated_at": "2026-09-23T13:08:57Z"
+          "status": "active",
+          "note": "local Ollama llama3.1:8b plays the vendor; every doc mechanically verified",
+          "updated_at": "2026-09-23T13:23:10Z"
         },
         {
           "id": "p8.5",
           "title": "Second extractor style (regex anchors) to show extractor independence",
-          "status": "todo",
-          "updated_at": "2026-09-23T13:08:57Z"
+          "status": "done",
+          "note": "regex-template engine: all silent errors at confidence 1.0; routing 0%, quarantine ~81%",
+          "updated_at": "2026-09-23T13:23:10Z"
         },
         {
           "id": "p8.6",
           "title": "Batch-level quarantine",
-          "status": "todo",
-          "updated_at": "2026-09-23T13:08:57Z"
+          "status": "done",
+          "note": "POST /api/batches; one drifted doc holds its batch; reviewer release_held for siblings",
+          "updated_at": "2026-09-23T13:23:10Z"
         },
         {
           "id": "p8.7",
           "title": "Multi-seed statistics, detector trade-off curve and ablation",
-          "status": "todo",
-          "updated_at": "2026-09-23T13:08:57Z"
+          "status": "done",
+          "note": "5 seeds x 2 extractors; threshold trade-off; ablation: pattern + relations carry the high-confidence catches",
+          "updated_at": "2026-09-23T13:23:10Z"
         },
         {
           "id": "p8.8",
@@ -475,7 +480,7 @@
       "id": "llm",
       "text": "Which LLM provider should the remap step use?",
       "status": "answered",
-      "answer": "OpenRouter (OpenAI-compatible API); model set by TDQ_REMAP_MODEL"
+      "answer": "Free only: local Ollama (qwen2.5:7b); OpenRouter :free models allowed"
     },
     {
       "id": "postgres",
@@ -960,6 +965,53 @@
       "kind": "done",
       "message": "Finished: Post-remap verification before release — patched values must pass kind, id-format, invariant and required-field checks; audited override with note",
       "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:23:10Z",
+      "kind": "done",
+      "message": "Finished: Second extractor style (regex anchors) to show extractor independence — regex-template engine: all silent errors at confidence 1.0; routing 0%, quarantine ~81%",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:23:10Z",
+      "kind": "done",
+      "message": "Finished: Batch-level quarantine — POST /api/batches; one drifted doc holds its batch; reviewer release_held for siblings",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:23:10Z",
+      "kind": "done",
+      "message": "Finished: Multi-seed statistics, detector trade-off curve and ablation — 5 seeds x 2 extractors; threshold trade-off; ablation: pattern + relations carry the high-confidence catches",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:23:10Z",
+      "kind": "start",
+      "message": "Started: Live LLM remap accuracy and acceptance (OpenRouter) — local Ollama qwen2.5:7b, schema-constrained to the document's labels",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:23:10Z",
+      "kind": "start",
+      "message": "Started: Independent drift corpus written by a different LLM — local Ollama llama3.1:8b plays the vendor; every doc mechanically verified",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:23:11Z",
+      "kind": "decision",
+      "message": "Free LLMs only: local Ollama by default (qwen2.5:7b remap, llama3.1:8b vendor); OpenRouter restricted to :free models",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:23:11Z",
+      "kind": "decision",
+      "message": "Remap output schema is built per document: labels constrained to the ones observed in it",
+      "phase": "p5"
+    },
+    {
+      "ts": "2026-09-23T13:23:11Z",
+      "kind": "decision",
+      "message": "Which LLM provider should the remap step use? → Free only: local Ollama (qwen2.5:7b); OpenRouter :free models allowed"
     }
   ]
 }

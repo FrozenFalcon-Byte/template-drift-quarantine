@@ -52,6 +52,7 @@ def _gate(fn, *args, **kwargs):
 def doc_summary(d: Document) -> dict[str, Any]:
     return {
         "id": d.id, "doc_type": d.doc_type, "state": d.state.value, "source_ref": d.source_ref,
+        "batch_id": d.batch_id, "hold_reason": d.hold_reason,
         "drift_score": d.drift["score"], "threshold": d.drift["threshold"],
         "created_at": d.created_at, "updated_at": d.updated_at,
     }
@@ -120,6 +121,29 @@ class IngestRequest(BaseModel):
 def ingest(body: IngestRequest, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
     doc = _gate(p.ingest, _doc_type(body.doc_type), body.text, body.source_ref)
     return doc_detail(p.s, doc)
+
+
+class BatchRequest(BaseModel):
+    doc_type: str
+    texts: list[str] = Field(min_length=1)
+    source_ref: str | None = None
+    hold_batch: bool = Field(True, description="one drifted document holds the whole batch")
+
+
+@router.post("/batches", status_code=201)
+def ingest_batch(body: BatchRequest, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    docs = _gate(p.ingest_batch, _doc_type(body.doc_type), body.texts, body.source_ref, body.hold_batch)
+    return {"batch_id": docs[0].batch_id, "documents": [doc_summary(d) for d in docs]}
+
+
+class Release(BaseModel):
+    reviewer: str = Field(min_length=1)
+    note: str | None = None
+
+
+@router.post("/documents/{doc_id}/release")
+def release_held(doc_id: str, body: Release, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    return doc_detail(p.s, _gate(p.release_held, doc_id, body.reviewer, body.note))
 
 
 class DemoRequest(BaseModel):

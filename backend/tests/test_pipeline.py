@@ -209,3 +209,27 @@ def test_override_needs_a_note_and_is_audited(session):
                    note="vendor confirmed a credit note")
     assert doc.state is DocState.RELEASED
     assert session.scalars(select(AuditEvent).where(AuditEvent.event == "checks_overridden")).first()
+
+
+def test_one_drifted_document_holds_its_batch(session):
+    p = learned(session)
+    clean = [d.render() for d in make_corpus("invoice", 3, seed=11)]
+    docs = p.ingest_batch("invoice", [*clean, drifted().render()], source_ref="vendor-a")
+    assert [d.hold_reason for d in docs] == ["batch", "batch", "batch", "drift"]
+    assert all(d.state is DocState.QUARANTINED for d in docs)
+    assert not delivered(session)
+
+    released = p.release_held(docs[0].id, reviewer="tester", note="checked by hand")
+    assert released.state is DocState.RELEASED
+    assert delivered(session)[released.id].via == "batch_release"
+    with pytest.raises(GateError):
+        p.release_held(docs[3].id, reviewer="tester")  # its own drift needs a remap decision
+
+
+def test_batch_without_drift_or_with_hold_off_is_delivered(session):
+    p = learned(session)
+    docs = p.ingest_batch("invoice", [d.render() for d in make_corpus("invoice", 3, seed=12)])
+    assert all(d.state is DocState.PASSED for d in docs) and len(delivered(session)) == 3
+    docs = p.ingest_batch("invoice", [make_corpus("invoice", 1, seed=13)[0].render(), drifted().render()],
+                          hold_batch=False)
+    assert [d.state for d in docs] == [DocState.PASSED, DocState.QUARANTINED]
