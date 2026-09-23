@@ -1,0 +1,435 @@
+{
+  "project": {
+    "name": "Template-Drift Quarantine",
+    "tagline": "Catch document layouts that drift, hold the document back, and propose a field remap for a human to approve.",
+    "started_at": "2026-09-23T12:33:49Z"
+  },
+  "focus": "Foundations done. Next: choosing synthetic document types",
+  "updated_at": "2026-09-23T12:39:01Z",
+  "phases": [
+    {
+      "id": "p0",
+      "title": "Foundations",
+      "summary": "Repo, build tracker and this live dashboard.",
+      "tasks": [
+        {
+          "id": "p0.1",
+          "title": "Scaffold repo (backend, dashboard, tracker)",
+          "status": "done",
+          "updated_at": "2026-09-23T12:33:49Z"
+        },
+        {
+          "id": "p0.2",
+          "title": "Tracker file + CLI for updates",
+          "status": "done",
+          "updated_at": "2026-09-23T12:33:49Z"
+        },
+        {
+          "id": "p0.3",
+          "title": "FastAPI progress API with live SSE stream",
+          "status": "done",
+          "updated_at": "2026-09-23T12:34:17Z"
+        },
+        {
+          "id": "p0.4",
+          "title": "Live dashboard UI",
+          "status": "done",
+          "note": "React + Vite, SSE-driven, Wispr-style design",
+          "updated_at": "2026-09-23T12:38:19Z"
+        },
+        {
+          "id": "p0.5",
+          "title": "Verify end-to-end live updates",
+          "status": "done",
+          "updated_at": "2026-09-23T12:39:01Z"
+        }
+      ]
+    },
+    {
+      "id": "p1",
+      "title": "Synthetic corpus",
+      "summary": "2–3 document types, clean samples, injected layout drift, ground truth.",
+      "tasks": [
+        {
+          "id": "p1.1",
+          "title": "Choose document types and field variants",
+          "status": "todo"
+        },
+        {
+          "id": "p1.2",
+          "title": "Generator for normal documents",
+          "status": "todo"
+        },
+        {
+          "id": "p1.3",
+          "title": "Drift injector (renames, reorders, section splits, format swaps)",
+          "status": "todo"
+        },
+        {
+          "id": "p1.4",
+          "title": "Base extraction layer with per-template mapping and confidence scores",
+          "status": "todo"
+        },
+        {
+          "id": "p1.5",
+          "title": "Ground-truth labels for every injected silent error",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "title": "Baseline fingerprint",
+      "summary": "Learn each template's structure from normal documents.",
+      "mechanism_step": 1,
+      "tasks": [
+        {
+          "id": "p2.1",
+          "title": "Field set and field identifiers",
+          "status": "todo"
+        },
+        {
+          "id": "p2.2",
+          "title": "Data types and value patterns (regex / format)",
+          "status": "todo"
+        },
+        {
+          "id": "p2.3",
+          "title": "Null rates",
+          "status": "todo"
+        },
+        {
+          "id": "p2.4",
+          "title": "Relative ordering and section structure",
+          "status": "todo"
+        },
+        {
+          "id": "p2.5",
+          "title": "Persist fingerprints in Postgres",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "title": "Drift scorer",
+      "summary": "Distance between a document's fingerprint and the template baseline.",
+      "mechanism_step": 2,
+      "tasks": [
+        {
+          "id": "p3.1",
+          "title": "Field-set overlap score",
+          "status": "todo"
+        },
+        {
+          "id": "p3.2",
+          "title": "Type-consistency score",
+          "status": "todo"
+        },
+        {
+          "id": "p3.3",
+          "title": "Pattern-conformance score",
+          "status": "todo"
+        },
+        {
+          "id": "p3.4",
+          "title": "Ordering / section distance",
+          "status": "todo"
+        },
+        {
+          "id": "p3.5",
+          "title": "Combined score and threshold calibration",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "p4",
+      "title": "Quarantine gate",
+      "summary": "A real PASS / QUARANTINED pipeline state, not a lowered score.",
+      "mechanism_step": 3,
+      "tasks": [
+        {
+          "id": "p4.1",
+          "title": "Document state machine (PASS / QUARANTINED / RELEASED)",
+          "status": "todo"
+        },
+        {
+          "id": "p4.2",
+          "title": "Downstream sink only reads PASS or RELEASED",
+          "status": "todo"
+        },
+        {
+          "id": "p4.3",
+          "title": "Quarantine queue and audit trail",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "p5",
+      "title": "LLM remap proposal",
+      "summary": "LangGraph node proposes a one-off old-field to new-field patch.",
+      "mechanism_step": 4,
+      "tasks": [
+        {
+          "id": "p5.1",
+          "title": "LangGraph node: old schema + observed fields + sample values",
+          "status": "todo"
+        },
+        {
+          "id": "p5.2",
+          "title": "Structured mapping output with per-field rationale",
+          "status": "todo"
+        },
+        {
+          "id": "p5.3",
+          "title": "Apply approved patch to that document only",
+          "status": "todo"
+        },
+        {
+          "id": "p5.4",
+          "title": "Test: no patch is stored or reused across documents",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "p6",
+      "title": "Approval UI",
+      "summary": "Review quarantined documents and approve, edit or reject the remap.",
+      "tasks": [
+        {
+          "id": "p6.1",
+          "title": "Quarantine queue view",
+          "status": "todo"
+        },
+        {
+          "id": "p6.2",
+          "title": "Drift explanation and remap diff",
+          "status": "todo"
+        },
+        {
+          "id": "p6.3",
+          "title": "Approve / edit / reject actions",
+          "status": "todo"
+        },
+        {
+          "id": "p6.4",
+          "title": "Release downstream with the corrected mapping",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "id": "p7",
+      "title": "Measurement",
+      "summary": "The numbers behind the technical-effect claim.",
+      "tasks": [
+        {
+          "id": "p7.1",
+          "title": "Experiment harness over injected-drift corpus",
+          "status": "todo"
+        },
+        {
+          "id": "p7.2",
+          "title": "Silent-error rate with no detector",
+          "status": "todo"
+        },
+        {
+          "id": "p7.3",
+          "title": "Detection rate, latency and false-quarantine rate",
+          "status": "todo"
+        },
+        {
+          "id": "p7.4",
+          "title": "High-confidence silent errors vs. errors this system catches",
+          "status": "todo"
+        },
+        {
+          "id": "p7.5",
+          "title": "Remap acceptance / accuracy and final report",
+          "status": "todo"
+        }
+      ]
+    }
+  ],
+  "metrics": [
+    {
+      "id": "high_conf_share",
+      "label": "High-confidence silent errors",
+      "description": "Share of injected silent errors that standard confidence routing would pass.",
+      "unit": "%",
+      "higher_is_better": false,
+      "core": true
+    },
+    {
+      "id": "high_conf_caught",
+      "label": "High-confidence errors caught",
+      "description": "Share of those high-confidence errors this system quarantines.",
+      "unit": "%",
+      "higher_is_better": true,
+      "core": true,
+      "target": 95.0
+    },
+    {
+      "id": "silent_wrong_no_detector",
+      "label": "Silent-wrong rate, no detector",
+      "description": "Wrong values reaching downstream on drifted documents without the gate.",
+      "unit": "%",
+      "higher_is_better": false,
+      "core": false
+    },
+    {
+      "id": "detection_rate",
+      "label": "Drift detection rate",
+      "description": "Drifted documents flagged by the fingerprint check.",
+      "unit": "%",
+      "higher_is_better": true,
+      "core": false,
+      "target": 95.0
+    },
+    {
+      "id": "detection_latency",
+      "label": "Detection latency",
+      "description": "Median time to fingerprint and score one document.",
+      "unit": "ms",
+      "higher_is_better": false,
+      "core": false,
+      "target": 50.0
+    },
+    {
+      "id": "residual_silent",
+      "label": "Residual silent errors",
+      "description": "Wrong values still reaching downstream with the gate on.",
+      "unit": "%",
+      "higher_is_better": false,
+      "core": false,
+      "target": 1.0
+    },
+    {
+      "id": "false_quarantine",
+      "label": "False-quarantine rate",
+      "description": "Clean documents held back by mistake.",
+      "unit": "%",
+      "higher_is_better": false,
+      "core": false,
+      "target": 5.0
+    },
+    {
+      "id": "remap_acceptance",
+      "label": "Remap acceptance",
+      "description": "LLM remap patches approved without edits.",
+      "unit": "%",
+      "higher_is_better": true,
+      "core": false,
+      "target": 80.0
+    }
+  ],
+  "guardrails": [
+    {
+      "id": "no_ocr_primary",
+      "rule": "Text and field-schema signals only",
+      "why": "OCR or visual layout as the main drift signal overlaps Xerox, Intuit and Hyperscience.",
+      "status": "held"
+    },
+    {
+      "id": "no_template_regen",
+      "rule": "Remap patch, never template regeneration",
+      "why": "Generating a new template on drift is covered by US 12,463,819.",
+      "status": "held"
+    },
+    {
+      "id": "no_patch_library",
+      "rule": "Each patch is one-off, never reused",
+      "why": "A reusable library or graph of transformations is covered by Tamr, US 11,003,636.",
+      "status": "held"
+    },
+    {
+      "id": "not_confidence_routing",
+      "rule": "Catch high-confidence wrong values",
+      "why": "Low-confidence review routing misses the errors this system exists to catch.",
+      "status": "held"
+    }
+  ],
+  "questions": [
+    {
+      "id": "location",
+      "text": "Where should the project live?",
+      "status": "answered",
+      "answer": "A separate repo next to Portfolio"
+    },
+    {
+      "id": "llm",
+      "text": "Which LLM provider should the remap step use?",
+      "status": "open"
+    },
+    {
+      "id": "postgres",
+      "text": "Postgres: local Docker or the existing Azure instance?",
+      "status": "open"
+    }
+  ],
+  "log": [
+    {
+      "ts": "2026-09-23T12:33:49Z",
+      "kind": "start",
+      "message": "Project kicked off",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:33:49Z",
+      "kind": "done",
+      "message": "Finished: Scaffold repo (backend, dashboard, tracker)",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:33:49Z",
+      "kind": "done",
+      "message": "Finished: Tracker file + CLI for updates",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:33:49Z",
+      "kind": "start",
+      "message": "Started: FastAPI progress API with live SSE stream",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:34:17Z",
+      "kind": "done",
+      "message": "Finished: FastAPI progress API with live SSE stream",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:38:19Z",
+      "kind": "done",
+      "message": "Finished: Live dashboard UI — React + Vite, SSE-driven, Wispr-style design",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:38:19Z",
+      "kind": "start",
+      "message": "Started: Verify end-to-end live updates",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:39:01Z",
+      "kind": "test",
+      "message": "6 backend tests pass; CLI change reaches open dashboards in under a second",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:39:01Z",
+      "kind": "done",
+      "message": "Finished: Verify end-to-end live updates",
+      "phase": "p0"
+    },
+    {
+      "ts": "2026-09-23T12:39:01Z",
+      "kind": "decision",
+      "message": "Stack: FastAPI + SSE backend, React/Vite dashboard, tracker file as source of truth",
+      "phase": "p0"
+    }
+  ]
+}
