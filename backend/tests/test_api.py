@@ -75,3 +75,23 @@ def test_unknown_doc_type(client):
 def _norm(v, kind):
     from app.drift.values import normalize
     return normalize(v, kind)
+
+
+def test_manual_remap_without_llm(client):
+    client.post("/api/baselines/invoice/learn", json={"synthetic_count": 150})
+    held = client.post("/api/demo/documents", json={"doc_type": "invoice", "scenario": "relabel_swap", "seed": 3}).json()
+    assert held["lines"] and {"section", "label", "value"} <= set(held["lines"][0])
+
+    proposal = client.post(f"/api/documents/{held['id']}/remap", json={"mode": "manual"}).json()
+    assert proposal["model"] == "manual" and set(proposal["mapping"]) == set(held["extraction"]["fields"])
+
+    # The reviewer points each field at the label that carries its true value.
+    truth = held["ground_truth"]["values"]
+    kinds = {n: f["kind"] for n, f in held["extraction"]["fields"].items()}
+    edits = {name: next((ln["label"] for ln in held["lines"]
+                         if truth[name] is not None and _norm(ln["value"], kinds[name]) == truth[name]), None)
+             for name in truth}
+    done = client.post(f"/api/proposals/{proposal['id']}/decision",
+                       json={"action": "edit", "reviewer": "me", "edits": edits}).json()
+    assert done["state"] == "RELEASED"
+    assert client.get("/api/llm").json()["configured"] is False

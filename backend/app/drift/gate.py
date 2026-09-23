@@ -166,9 +166,7 @@ class Pipeline:
     def propose(self, doc_id: str) -> RemapProposal:
         if self.proposer is None:
             raise GateError("no remap proposer configured")
-        doc = self._get(doc_id)
-        if doc.state is not DocState.QUARANTINED:
-            raise GateError(f"document {doc_id} is {doc.state.value}; only quarantined documents get remap proposals")
+        doc = self._held(doc_id)
         base = self.s.get(Baseline, doc.baseline_id)
         ctx = RemapContext.build(doc.doc_type, base.fingerprint, doc.text, doc.drift)
         try:
@@ -179,6 +177,22 @@ class Pipeline:
         self.s.add(proposal)
         self.s.flush()
         self._audit(doc.id, "remap_proposed", {"proposal_id": proposal.id, "model": result.model})
+        self.s.commit()
+        return proposal
+
+    def propose_manual(self, doc_id: str) -> RemapProposal:
+        """Open a proposal for the reviewer to fill in by hand, starting from
+        the labels the extractor used. Same review and release checks apply."""
+        doc = self._held(doc_id)
+        mapping = {
+            name: {"label": f["source_label"], "confidence": None, "reason": "label used by the extractor"}
+            for name, f in doc.extraction["fields"].items()
+        }
+        proposal = RemapProposal(document_id=doc.id, mapping=mapping, model="manual",
+                                 summary="Mapped by the reviewer.")
+        self.s.add(proposal)
+        self.s.flush()
+        self._audit(doc.id, "remap_proposed", {"proposal_id": proposal.id, "model": "manual"})
         self.s.commit()
         return proposal
 
@@ -249,6 +263,14 @@ class Pipeline:
         doc = self.s.get(Document, doc_id)
         if doc is None:
             raise NotFound(f"unknown document {doc_id}")
+        return doc
+
+    def _held(self, doc_id: str) -> Document:
+        doc = self._get(doc_id)
+        if doc.state is not DocState.QUARANTINED:
+            raise GateError(f"document {doc_id} is {doc.state.value}; only quarantined documents get remap proposals")
+        if doc.hold_reason == "batch":
+            raise GateError(f"document {doc_id} is held only by its batch; release it instead of remapping")
         return doc
 
     def _audit(self, doc_id: str | None, event: str, detail: dict[str, Any]) -> None:

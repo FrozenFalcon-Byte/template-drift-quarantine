@@ -1,5 +1,5 @@
 {
-  "name": "tdq-progress-dashboard",
+  "name": "tdq-review-console",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "motion": "^13.4.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

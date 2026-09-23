@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import AuditEvent, Baseline, DocState, Document, DownstreamRecord, RemapProposal
-from .corpus import SCENARIOS, generate, inject_drift, make_corpus
+from .corpus import SCENARIOS, generate, inject_drift, make_corpus, parse
 from .doctypes import DOC_TYPES
 from .gate import GateError, NotFound, Pipeline, ProposalUnavailable, ReleaseBlocked
 
@@ -71,6 +71,8 @@ def doc_detail(s: Session, d: Document) -> dict[str, Any]:
     return {
         **doc_summary(d), "text": d.text, "drift": d.drift, "extraction": d.extraction,
         "patch": d.patch, "proposals": [proposal_view(p) for p in d.proposals],
+        "lines": [{"section": sec, "position": pos, "label": label, "value": value}
+                  for sec, lines in parse(d.text).sections for pos, (label, value) in enumerate(lines, 1)],
         "audit": [{"event": a.event, "detail": a.detail, "ts": a.ts} for a in audit],
     }
 
@@ -166,6 +168,24 @@ def ingest_demo(body: DemoRequest, p: Pipeline = Depends(pipeline)) -> dict[str,
     return {**doc_detail(p.s, row), "ground_truth": {"scenario": doc.scenario, "drift": doc.drift, "values": doc.truth}}
 
 
+class DemoBatchRequest(BaseModel):
+    doc_type: str
+    size: int = Field(5, ge=2, le=50)
+    scenario: Literal[SCENARIOS] | None = Field("relabel_swap", description="drift for one document; None = all clean")  # type: ignore[valid-type]
+    seed: int | None = None
+
+
+@router.post("/demo/batches", status_code=201)
+def ingest_demo_batch(body: DemoBatchRequest, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    """A synthetic batch from one source; with a scenario, its last document has drifted."""
+    rng = random.Random(body.seed)
+    docs = [generate(_doc_type(body.doc_type), rng) for _ in range(body.size)]
+    if body.scenario:
+        docs[-1] = inject_drift(docs[-1], body.scenario, rng)
+    rows = _gate(p.ingest_batch, body.doc_type, [d.render() for d in docs], f"demo-batch:{body.scenario or 'clean'}")
+    return {"batch_id": rows[0].batch_id, "documents": [doc_summary(d) for d in rows]}
+
+
 @router.get("/documents")
 def list_documents(state: DocState | None = None, doc_type: str | None = None, limit: int = 50,
                    s: Session = Depends(session)) -> list[dict[str, Any]]:
@@ -187,11 +207,34 @@ def get_document(doc_id: str, s: Session = Depends(session)) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ remap review
 
+class RemapRequest(BaseModel):
+    mode: Literal["llm", "manual"] = Field("llm", description="manual: the reviewer maps the fields by hand")
+
+
 @router.post("/documents/{doc_id}/remap", status_code=201)
-def propose_remap(doc_id: str, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+def propose_remap(doc_id: str, body: RemapRequest | None = None, p: Pipeline = Depends(pipeline)) -> dict[str, Any]:
+    if body and body.mode == "manual":
+        return proposal_view(_gate(p.propose_manual, doc_id))
     if p.proposer is None:
-        raise HTTPException(503, "remap proposals need an LLM; set OPENROUTER_API_KEY (env or .env) and restart")
+        raise HTTPException(503, "remap proposals need a free LLM (local Ollama by default; see README); "
+                                 "map the fields manually instead")
     return proposal_view(_gate(p.propose, doc_id))
+
+
+@router.get("/llm")
+def llm_status(request: Request) -> dict[str, Any]:
+    """Which free LLM proposes remaps, and whether it answers right now."""
+    proposer = request.app.state.proposer
+    llm = getattr(proposer, "llm", None)
+    if llm is None:
+        return {"configured": False, "reachable": False, "provider": None, "model": None}
+    reachable = False
+    try:
+        reachable = llm.client.get(f"{llm.base_url}/models", timeout=2).status_code == 200
+    except Exception:  # noqa: BLE001 - any failure means "not reachable"
+        pass
+    return {"configured": True, "reachable": reachable, "provider": getattr(llm, "provider", None),
+            "model": llm.model}
 
 
 class Decision(BaseModel):

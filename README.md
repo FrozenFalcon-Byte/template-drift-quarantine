@@ -7,9 +7,9 @@ and has an LLM propose a one-off field remap for a human to approve.
 The backend is built: synthetic corpus + drift injector, two base extractors
 (an anchor template extractor and a regex template engine), baseline
 fingerprints, the drift scorer, the quarantine gate with batch hold, the LLM
-remap step with release verification, and measurement harnesses. The patent
-working papers are in `docs/patent/`. The approval UI is next. A temporary
-live dashboard tracks build progress.
+remap step with release verification, measurement harnesses, and a review
+console (`ui/`) where reviewers work the quarantine queue. The patent working
+papers are in `docs/patent/`.
 
 ## How it works
 
@@ -63,21 +63,23 @@ Caveats: the corpus, extractor confidences and detector were written
 together, so these are upper bounds. In particular the extractor's confidence
 reflects how a value was found, which makes confidence routing look strong at
 0.9+. A real extractor on real vendor layout changes is needed before these
-numbers carry weight. Remap acceptance needs a live LLM run.
+numbers carry weight. Remap results with a free local LLM are in
+`docs/patent/evidence.md`.
 
 ## Run
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-npm --prefix dashboard install
-./scripts/dev.sh          # backend on :8000, dashboard on http://localhost:5173
+npm --prefix ui install
+./scripts/dev.sh          # backend on :8000, review console on http://localhost:5173
 .venv/bin/pytest          # tests
 scripts/measure.py        # technical-effect numbers
 ```
 
 Remap proposals use a free LLM only. The default is a local model through
-[Ollama](https://ollama.com) (`ollama serve`, model `qwen2.5:7b`); nothing is
-billed. The remap output schema is built per document so the model can only
+[Ollama](https://ollama.com) (`ollama pull qwen2.5:7b`, then `ollama serve`);
+nothing is billed. Without a reachable model, reviewers map fields by hand in
+the console; the same release checks apply. The remap output schema is built per document so the model can only
 name labels that are in it. Other free options: `TDQ_LLM_PROVIDER=openrouter`
 with a `:free` model (paid OpenRouter models are refused), or
 `TDQ_LLM_PROVIDER=custom` with `TDQ_LLM_BASE_URL` for any OpenAI-compatible
@@ -102,33 +104,18 @@ scripts/independent.py generate|measure|remap    # LLM-written vendor redesigns
 | POST | `/api/batches` | screen `{doc_type, texts[]}` together; one drifted doc holds the batch |
 | POST | `/api/documents/{id}/release` | release a document held only by its batch |
 | POST | `/api/demo/documents` | generate + ingest `{doc_type, scenario}`; returns ground truth |
+| POST | `/api/demo/batches` | generate + screen a batch of `size`, the last one drifted by `scenario` |
 | GET | `/api/documents?state=QUARANTINED` | quarantine queue |
 | GET | `/api/documents/{id}` | drift reasons, extraction, proposals, audit trail |
-| POST | `/api/documents/{id}/remap` | ask the LLM for a remap proposal |
+| POST | `/api/documents/{id}/remap` | ask the LLM for a remap proposal; `{mode: "manual"}` opens one for the reviewer to fill in |
+| GET | `/api/llm` | configured remap model and whether it answers |
 | POST | `/api/proposals/{id}/decision` | `{action: approve|edit|reject, reviewer, edits?, note?, override?}`; 422 if patched values fail the checks |
 | GET | `/api/downstream` | what reached downstream |
 | GET | `/api/stats` | counts by state |
 
-## Updating progress
-
-`progress/progress.json` is the source of truth. Edit it through the CLI; open
-dashboards update within half a second over Server-Sent Events.
-
-```bash
-scripts/progress.py show
-scripts/progress.py task p2.1 active
-scripts/progress.py task p2.1 done --note "fingerprints stored per template"
-scripts/progress.py focus "Writing the drift scorer"
-scripts/progress.py log decision "Jaccard for field-set overlap" --phase p3
-scripts/progress.py metric detection_rate 94.2
-scripts/progress.py question answer llm "Azure OpenAI"
-```
-
 ## Layout
 
-- `backend/app/progress/` tracker schema, file watcher and `/api/progress` + `/api/progress/stream`
-- `dashboard/` React + Vite live dashboard (temporary)
-- `scripts/progress.py` tracker CLI
+- `ui/` React + Vite review console: quarantine queue, drift reasons, remap review, baselines, delivered records
 - `backend/app/drift/` the mechanism, extractors, harnesses
 - `docs/patent/` prior-art search, evidence, draft specification and claims, figures
 - `backend/tests/` pytest suite (`.venv/bin/pytest`)

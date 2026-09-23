@@ -2,7 +2,7 @@
 __pycache__/
 .pytest_cache/
 node_modules/
-dashboard/dist/
+ui/dist/
 .DS_Store
 data/
 .env
