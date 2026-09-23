@@ -3,7 +3,8 @@
 Each claim the filing makes about what the invention achieves is listed with
 the experiment behind it, how to reproduce it, and its limits. Numbers come
 from files under `data/` produced by the scripts named; rerun them to
-regenerate. Date of runs: 2026-09-23.
+regenerate. Copies of the result files used here are kept in
+`docs/patent/results/`. Date of runs: 2026-09-23.
 
 ## 1. What is being claimed
 
