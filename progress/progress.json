@@ -4,8 +4,8 @@
     "tagline": "Catch document layouts that drift, hold the document back, and propose a field remap for a human to approve.",
     "started_at": "2026-09-23T12:33:49Z"
   },
-  "focus": "Patent readiness: local LLM runs in progress; drafting the specification and claims",
-  "updated_at": "2026-09-23T13:27:53Z",
+  "focus": "Patent draft complete; awaiting agent review",
+  "updated_at": "2026-09-23T15:03:03Z",
   "phases": [
     {
       "id": "p0",
@@ -309,9 +309,9 @@
         {
           "id": "p8.2",
           "title": "Live LLM remap accuracy and acceptance (OpenRouter)",
-          "status": "active",
-          "note": "local Ollama qwen2.5:7b, schema-constrained to the document's labels",
-          "updated_at": "2026-09-23T13:23:10Z"
+          "status": "done",
+          "note": "qwen2.5:7b local: 18/30 accepted, 12/12 wrong patches blocked, 0 leaked",
+          "updated_at": "2026-09-23T13:52:27Z"
         },
         {
           "id": "p8.3",
@@ -323,9 +323,9 @@
         {
           "id": "p8.4",
           "title": "Independent drift corpus written by a different LLM",
-          "status": "active",
-          "note": "local Ollama llama3.1:8b plays the vendor; every doc mechanically verified",
-          "updated_at": "2026-09-23T13:23:10Z"
+          "status": "done",
+          "note": "41 llama3.1:8b docs: all held, 4/4 wrong-value docs caught, 0 leaked; remap 36/41, 5/5 wrong blocked",
+          "updated_at": "2026-09-23T15:03:03Z"
         },
         {
           "id": "p8.5",
@@ -351,9 +351,9 @@
         {
           "id": "p8.8",
           "title": "Draft specification and claims (India Form 2)",
-          "status": "active",
-          "note": "docs/patent/specification.md: 15 claims, 3 figures",
-          "updated_at": "2026-09-23T13:27:53Z"
+          "status": "done",
+          "note": "Results [030] filled; ready for patent agent review",
+          "updated_at": "2026-09-23T15:03:03Z"
         }
       ]
     }
@@ -441,7 +441,9 @@
       "unit": "%",
       "higher_is_better": true,
       "core": false,
-      "target": 80.0
+      "value": 60.0,
+      "target": 80.0,
+      "updated_at": "2026-09-23T13:52:37Z"
     }
   ],
   "guardrails": [
@@ -1025,6 +1027,35 @@
       "ts": "2026-09-23T13:27:53Z",
       "kind": "start",
       "message": "Started: Draft specification and claims (India Form 2) — docs/patent/specification.md: 15 claims, 3 figures",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:52:18Z",
+      "kind": "done",
+      "message": "Finished: Live LLM remap accuracy and acceptance (OpenRouter)",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:52:27Z",
+      "kind": "done",
+      "message": "Finished: Live LLM remap accuracy and acceptance (OpenRouter) — qwen2.5:7b local: 18/30 accepted, 12/12 wrong patches blocked, 0 leaked",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T13:52:37Z",
+      "kind": "metric",
+      "message": "Remap acceptance: 60%"
+    },
+    {
+      "ts": "2026-09-23T15:03:03Z",
+      "kind": "done",
+      "message": "Finished: Independent drift corpus written by a different LLM — 41 llama3.1:8b docs: all held, 4/4 wrong-value docs caught, 0 leaked; remap 36/41, 5/5 wrong blocked",
+      "phase": "p8"
+    },
+    {
+      "ts": "2026-09-23T15:03:03Z",
+      "kind": "done",
+      "message": "Finished: Draft specification and claims (India Form 2) — Results [030] filled; ready for patent agent review",
       "phase": "p8"
     }
   ]

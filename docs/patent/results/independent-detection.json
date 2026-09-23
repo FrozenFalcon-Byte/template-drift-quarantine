@@ -1,0 +1,731 @@
+{
+  "template": {
+    "documents": 41,
+    "docs_with_silent_errors_pct": 9.76,
+    "high_conf_share": 42.86,
+    "high_conf_caught": 100.0,
+    "docs_with_errors_caught_by_quarantine": 100.0,
+    "docs_with_errors_caught_by_conf_routing": 100.0,
+    "conf_sweep": {
+      "0.8": 100.0,
+      "0.85": 100.0,
+      "0.9": 100.0,
+      "0.95": 100.0,
+      "0.99": 100.0
+    },
+    "residual_wrong_docs_pct": 0.0,
+    "no_error_docs_quarantined_pct": 100.0,
+    "per_brief": {
+      "The vendor redesigned the document. Some old labels were kep": {
+        "docs": 2,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 2
+      },
+      "The vendor moved to a new billing system. Its default templa": {
+        "docs": 8,
+        "with_errors": 3,
+        "errors_caught": 3,
+        "flagged": 8
+      },
+      "The vendor now bills customers in several countries and swit": {
+        "docs": 4,
+        "with_errors": 1,
+        "errors_caught": 1,
+        "flagged": 4
+      },
+      "The vendor added new charge lines and reference numbers requ": {
+        "docs": 4,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 4
+      },
+      "The vendor's finance team asked for a tidier layout: related": {
+        "docs": 9,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 9
+      },
+      "Only a small cosmetic change: one or two labels reworded, no": {
+        "docs": 10,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 10
+      },
+      "Redesign it however a real vendor plausibly might.": {
+        "docs": 2,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 2
+      },
+      "A new designer rewrote the template from scratch, keeping on": {
+        "docs": 2,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 2
+      }
+    },
+    "rows": [
+      {
+        "key": "invoice:0:0",
+        "drifted": true,
+        "score": 0.4421,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:1",
+        "drifted": true,
+        "score": 0.4664,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:2",
+        "drifted": true,
+        "score": 0.4664,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:3",
+        "drifted": true,
+        "score": 0.3661,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:4",
+        "drifted": true,
+        "score": 0.4384,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:5",
+        "drifted": true,
+        "score": 0.3223,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:6",
+        "drifted": true,
+        "score": 0.4664,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:7",
+        "drifted": true,
+        "score": 0.4664,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:8",
+        "drifted": true,
+        "score": 0.436,
+        "wrong": [
+          "po_number"
+        ],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:9",
+        "drifted": true,
+        "score": 0.4568,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:10",
+        "drifted": true,
+        "score": 0.4664,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:11",
+        "drifted": true,
+        "score": 0.4384,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:12",
+        "drifted": true,
+        "score": 0.4421,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:13",
+        "drifted": true,
+        "score": 0.4384,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:14",
+        "drifted": true,
+        "score": 0.4664,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:0",
+        "drifted": true,
+        "score": 0.3434,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:1",
+        "drifted": true,
+        "score": 0.3264,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:2",
+        "drifted": true,
+        "score": 0.3264,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:3",
+        "drifted": true,
+        "score": 0.4001,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:4",
+        "drifted": true,
+        "score": 0.3114,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:5",
+        "drifted": true,
+        "score": 0.075,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:6",
+        "drifted": true,
+        "score": 0.3756,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:7",
+        "drifted": true,
+        "score": 0.3264,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:8",
+        "drifted": true,
+        "score": 0.3114,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:9",
+        "drifted": true,
+        "score": 0.3849,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:10",
+        "drifted": true,
+        "score": 0.4422,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:11",
+        "drifted": true,
+        "score": 0.3264,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:12",
+        "drifted": true,
+        "score": 0.3264,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:13",
+        "drifted": true,
+        "score": 0.075,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:0",
+        "drifted": true,
+        "score": 0.3326,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:2",
+        "drifted": true,
+        "score": 0.506,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:3",
+        "drifted": true,
+        "score": 0.5819,
+        "wrong": [
+          "account_number",
+          "customer_name"
+        ],
+        "high_conf_wrong": [
+          "customer_name"
+        ]
+      },
+      {
+        "key": "utility_bill:0:4",
+        "drifted": true,
+        "score": 0.3656,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:5",
+        "drifted": true,
+        "score": 0.075,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:6",
+        "drifted": true,
+        "score": 0.3326,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:8",
+        "drifted": true,
+        "score": 0.06,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:9",
+        "drifted": true,
+        "score": 0.5819,
+        "wrong": [
+          "account_number",
+          "customer_name"
+        ],
+        "high_conf_wrong": [
+          "customer_name"
+        ]
+      },
+      {
+        "key": "utility_bill:0:10",
+        "drifted": true,
+        "score": 0.5819,
+        "wrong": [
+          "account_number",
+          "customer_name"
+        ],
+        "high_conf_wrong": [
+          "customer_name"
+        ]
+      },
+      {
+        "key": "utility_bill:0:11",
+        "drifted": true,
+        "score": 0.06,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:13",
+        "drifted": true,
+        "score": 0.06,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:14",
+        "drifted": true,
+        "score": 0.3326,
+        "wrong": [],
+        "high_conf_wrong": []
+      }
+    ]
+  },
+  "regex": {
+    "documents": 41,
+    "docs_with_silent_errors_pct": 0.0,
+    "high_conf_share": 0.0,
+    "high_conf_caught": 0.0,
+    "docs_with_errors_caught_by_quarantine": 0.0,
+    "docs_with_errors_caught_by_conf_routing": 0.0,
+    "conf_sweep": {
+      "0.8": 0.0,
+      "0.85": 0.0,
+      "0.9": 0.0,
+      "0.95": 0.0,
+      "0.99": 0.0
+    },
+    "residual_wrong_docs_pct": 0.0,
+    "no_error_docs_quarantined_pct": 100.0,
+    "per_brief": {
+      "The vendor redesigned the document. Some old labels were kep": {
+        "docs": 2,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 2
+      },
+      "The vendor moved to a new billing system. Its default templa": {
+        "docs": 8,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 8
+      },
+      "The vendor now bills customers in several countries and swit": {
+        "docs": 4,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 4
+      },
+      "The vendor added new charge lines and reference numbers requ": {
+        "docs": 4,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 4
+      },
+      "The vendor's finance team asked for a tidier layout: related": {
+        "docs": 9,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 9
+      },
+      "Only a small cosmetic change: one or two labels reworded, no": {
+        "docs": 10,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 10
+      },
+      "Redesign it however a real vendor plausibly might.": {
+        "docs": 2,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 2
+      },
+      "A new designer rewrote the template from scratch, keeping on": {
+        "docs": 2,
+        "with_errors": 0,
+        "errors_caught": 0,
+        "flagged": 2
+      }
+    },
+    "rows": [
+      {
+        "key": "invoice:0:0",
+        "drifted": true,
+        "score": 0.2071,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:1",
+        "drifted": true,
+        "score": 0.2314,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:2",
+        "drifted": true,
+        "score": 0.2314,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:3",
+        "drifted": true,
+        "score": 0.2095,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:4",
+        "drifted": true,
+        "score": 0.1984,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:5",
+        "drifted": true,
+        "score": 0.1606,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:6",
+        "drifted": true,
+        "score": 0.2314,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:7",
+        "drifted": true,
+        "score": 0.2314,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:8",
+        "drifted": true,
+        "score": 0.1743,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:9",
+        "drifted": true,
+        "score": 0.2168,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:10",
+        "drifted": true,
+        "score": 0.2314,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:11",
+        "drifted": true,
+        "score": 0.1984,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:12",
+        "drifted": true,
+        "score": 0.2071,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:13",
+        "drifted": true,
+        "score": 0.1984,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "invoice:0:14",
+        "drifted": true,
+        "score": 0.2314,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:0",
+        "drifted": true,
+        "score": 0.1867,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:1",
+        "drifted": true,
+        "score": 0.1698,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:2",
+        "drifted": true,
+        "score": 0.1698,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:3",
+        "drifted": true,
+        "score": 0.2434,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:4",
+        "drifted": true,
+        "score": 0.1547,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:5",
+        "drifted": true,
+        "score": 0.075,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:6",
+        "drifted": true,
+        "score": 0.2189,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:7",
+        "drifted": true,
+        "score": 0.1698,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:8",
+        "drifted": true,
+        "score": 0.1547,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:9",
+        "drifted": true,
+        "score": 0.2282,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:10",
+        "drifted": true,
+        "score": 0.2072,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:11",
+        "drifted": true,
+        "score": 0.1698,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:12",
+        "drifted": true,
+        "score": 0.1698,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "purchase_order:0:13",
+        "drifted": true,
+        "score": 0.075,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:0",
+        "drifted": true,
+        "score": 0.177,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:2",
+        "drifted": true,
+        "score": 0.2171,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:3",
+        "drifted": true,
+        "score": 0.2263,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:4",
+        "drifted": true,
+        "score": 0.2101,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:5",
+        "drifted": true,
+        "score": 0.075,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:6",
+        "drifted": true,
+        "score": 0.177,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:8",
+        "drifted": true,
+        "score": 0.06,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:9",
+        "drifted": true,
+        "score": 0.2263,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:10",
+        "drifted": true,
+        "score": 0.2263,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:11",
+        "drifted": true,
+        "score": 0.06,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:13",
+        "drifted": true,
+        "score": 0.06,
+        "wrong": [],
+        "high_conf_wrong": []
+      },
+      {
+        "key": "utility_bill:0:14",
+        "drifted": true,
+        "score": 0.177,
+        "wrong": [],
+        "high_conf_wrong": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "documents": 30,
+  "models": [
+    "qwen2.5:7b"
+  ],
+  "outcomes": {
+    "accepted": 18,
+    "caught": 12
+  },
+  "acceptance_pct": 60.0,
+  "field_accuracy_pct": 95.52,
+  "wrong_patch_caught_by_release_checks_pct": 100.0,
+  "would_leak_pct": 0.0,
+  "failed_pct": 0.0,
+  "median_seconds": 48.75,
+  "mean_attempts": 1.23,
+  "per_scenario": {
+    "append_extra": {
+      "accepted": 2
+    },
+    "label_reuse": {
+      "caught": 2,
+      "accepted": 1
+    },
+    "move_field": {
+      "caught": 3
+    },
+    "reformat": {
+      "accepted": 2,
+      "caught": 1
+    },
+    "relabel_insert": {
+      "accepted": 3,
+      "caught": 3
+    },
+    "relabel_only": {
+      "accepted": 3
+    },
+    "relabel_swap": {
+      "accepted": 5,
+      "caught": 1
+    },
+    "section_redesign": {
+      "accepted": 2,
+      "caught": 2
+    }
+  }
+}

@@ -279,8 +279,18 @@ random seeds:
   from 92.1 % to 77.6 %; removing the format component lowers it to 81.1 %.
 - The drift check takes about 0.14 ms per document on a CPU; the language
   model is invoked only for quarantined documents.
-- [Live language-model results and the independent, model-written corpus:
-  to be filled from `evidence.md` sections 5 and 6.]
+- With a freely available 7-billion-parameter language model run locally
+  and the per-document constrained output schema, 18 of 30 quarantined
+  documents received a fully correct remap (95.5 % of fields correct). All 12
+  proposals containing a wrong field were blocked at release by the learned
+  invariants and formats; none was released, and no correct proposal was
+  blocked.
+- On 41 drifted documents written by a language model of a different family
+  that had no access to the detector, every drifted document was
+  quarantined, every document carrying a wrong value was caught (including
+  three with a wrong value at extractor confidence ≥ 0.95), and no wrong
+  value was released. 36 of the 41 received a fully correct remap; the 5
+  wrong proposals were all blocked at release.
 
 ### Technical effect
 

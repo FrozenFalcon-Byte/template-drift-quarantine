@@ -1,0 +1,46 @@
+{
+  "documents": 41,
+  "models": [
+    "qwen2.5:7b"
+  ],
+  "outcomes": {
+    "accepted": 36,
+    "caught": 5
+  },
+  "acceptance_pct": 87.8,
+  "field_accuracy_pct": 96.98,
+  "wrong_patch_caught_by_release_checks_pct": 100.0,
+  "would_leak_pct": 0.0,
+  "failed_pct": 0.0,
+  "median_seconds": 53.83,
+  "mean_attempts": 1.07,
+  "per_scenario": {
+    "A new designer rewrote the template from": {
+      "accepted": 1,
+      "caught": 1
+    },
+    "Only a small cosmetic change: one or two": {
+      "accepted": 10
+    },
+    "Redesign it however a real vendor plausi": {
+      "accepted": 2
+    },
+    "The vendor added new charge lines and re": {
+      "accepted": 3,
+      "caught": 1
+    },
+    "The vendor moved to a new billing system": {
+      "accepted": 5,
+      "caught": 3
+    },
+    "The vendor now bills customers in severa": {
+      "accepted": 4
+    },
+    "The vendor redesigned the document. Some": {
+      "accepted": 2
+    },
+    "The vendor's finance team asked for a ti": {
+      "accepted": 9
+    }
+  }
+}

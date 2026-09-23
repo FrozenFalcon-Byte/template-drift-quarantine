@@ -4,10 +4,12 @@ Sits in front of a document-extraction pipeline, detects when a document's
 structure has drifted from its template's learned baseline, hard-blocks it,
 and has an LLM propose a one-off field remap for a human to approve.
 
-The backend is built: synthetic corpus + drift injector, a template extractor
-(the base layer), baseline fingerprints, the drift scorer, the quarantine gate,
-the LLM remap step, and a measurement harness. The approval UI is next. A
-temporary live dashboard tracks build progress.
+The backend is built: synthetic corpus + drift injector, two base extractors
+(an anchor template extractor and a regex template engine), baseline
+fingerprints, the drift scorer, the quarantine gate with batch hold, the LLM
+remap step with release verification, and measurement harnesses. The patent
+working papers are in `docs/patent/`. The approval UI is next. A temporary
+live dashboard tracks build progress.
 
 ## How it works
 
@@ -22,7 +24,7 @@ temporary live dashboard tracks build progress.
 3. **Quarantine** (`gate.py`): documents over the threshold become QUARANTINED.
    `_deliver` is the only writer to the downstream table and refuses held documents.
 4. **Remap proposal** (`remap.py`): a LangGraph graph (propose → validate →
-   retry) asks an LLM (via OpenRouter) to align each template field with a label in *this*
+   retry) asks a free LLM (local Ollama by default) to align each template field with a label in *this*
    document. A reviewer approves, edits or rejects it. On approval the document
    is re-extracted with that one-off patch and released. Patches are never reused.
 
@@ -73,10 +75,23 @@ npm --prefix dashboard install
 scripts/measure.py        # technical-effect numbers
 ```
 
-Remap proposals go through OpenRouter: set `OPENROUTER_API_KEY`. The model
-defaults to `anthropic/claude-sonnet-5`; any OpenRouter model with structured
-outputs works via `TDQ_REMAP_MODEL`. Storage is SQLite at `data/tdq.sqlite3`
-(`TDQ_DB_PATH` overrides the file).
+Remap proposals use a free LLM only. The default is a local model through
+[Ollama](https://ollama.com) (`ollama serve`, model `qwen2.5:7b`); nothing is
+billed. The remap output schema is built per document so the model can only
+name labels that are in it. Other free options: `TDQ_LLM_PROVIDER=openrouter`
+with a `:free` model (paid OpenRouter models are refused), or
+`TDQ_LLM_PROVIDER=custom` with `TDQ_LLM_BASE_URL` for any OpenAI-compatible
+free tier. Settings can live in `.env` (git-ignored). Storage is SQLite at
+`data/tdq.sqlite3` (`TDQ_DB_PATH` overrides the file).
+
+Evidence scripts:
+
+```bash
+scripts/measure.py [--extractor regex]           # one seed, both baselines compared
+scripts/evidence.py                              # 5 seeds x 2 extractors, trade-off curve, ablation
+scripts/eval_remap.py --n 10                     # LLM remap proposals vs ground truth
+scripts/independent.py generate|measure|remap    # LLM-written vendor redesigns
+```
 
 ## API
 
@@ -84,11 +99,13 @@ outputs works via `TDQ_REMAP_MODEL`. Storage is SQLite at `data/tdq.sqlite3`
 |---|---|---|
 | POST | `/api/baselines/{doc_type}/learn` | learn from `texts`, or synthetic docs if omitted |
 | POST | `/api/documents` | ingest `{doc_type, text}` → PASSED or QUARANTINED |
+| POST | `/api/batches` | screen `{doc_type, texts[]}` together; one drifted doc holds the batch |
+| POST | `/api/documents/{id}/release` | release a document held only by its batch |
 | POST | `/api/demo/documents` | generate + ingest `{doc_type, scenario}`; returns ground truth |
 | GET | `/api/documents?state=QUARANTINED` | quarantine queue |
 | GET | `/api/documents/{id}` | drift reasons, extraction, proposals, audit trail |
 | POST | `/api/documents/{id}/remap` | ask the LLM for a remap proposal |
-| POST | `/api/proposals/{id}/decision` | `{action: approve|edit|reject, reviewer, edits?}` |
+| POST | `/api/proposals/{id}/decision` | `{action: approve|edit|reject, reviewer, edits?, note?, override?}`; 422 if patched values fail the checks |
 | GET | `/api/downstream` | what reached downstream |
 | GET | `/api/stats` | counts by state |
 
@@ -112,4 +129,6 @@ scripts/progress.py question answer llm "Azure OpenAI"
 - `backend/app/progress/` tracker schema, file watcher and `/api/progress` + `/api/progress/stream`
 - `dashboard/` React + Vite live dashboard (temporary)
 - `scripts/progress.py` tracker CLI
+- `backend/app/drift/` the mechanism, extractors, harnesses
+- `docs/patent/` prior-art search, evidence, draft specification and claims, figures
 - `backend/tests/` pytest suite (`.venv/bin/pytest`)
