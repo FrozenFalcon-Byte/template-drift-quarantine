@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Drift Quarantine</title>
+  <meta name="description" content="How Template-Drift Quarantine catches documents whose layout quietly changed, holds them, and releases them only after a checked, one-time fix." />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+  <script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+  <!-- ─────────────────────────── announcement -->
+  <div class="announce">
+    <span>Confidential draft · patent proof of concept</span>
+    <a href="#proof">See the results <svg width="8" height="12" viewBox="0 0 8 12"><path d="M1.5 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a>
+  </div>
+
+  <!-- ─────────────────────────── nav -->
+  <header class="nav-wrap">
+    <nav class="nav">
+      <a class="brand" href="#top" aria-label="Drift Quarantine home">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <span>Drift&nbsp;Quarantine</span>
+      </a>
+      <div class="nav-tabs" role="tablist">
+        <a href="#problem" class="tab">Problem</a>
+        <a href="#how" class="tab">How it works</a>
+        <a href="#architecture" class="tab">Inside</a>
+        <a href="#proof" class="tab">Proof</a>
+        <a href="#novel" class="tab">Why it's new</a>
+        <span class="tab-pill" aria-hidden="true"></span>
+      </div>
+      <a class="btn btn-lav nav-cta" href="#how">
+        <span class="mark sm" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        Take the tour
+      </a>
+      <button class="nav-burger" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button>
+    </nav>
+    <div class="nav-sheet" hidden>
+      <a href="#problem">Problem</a><a href="#how">How it works</a><a href="#architecture">Inside</a>
+      <a href="#proof">Proof</a><a href="#novel">Why it's new</a><a href="#faq">Questions</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ─────────────────────────── hero -->
+    <section class="hero">
+      <p class="eyebrow" data-hero>Template-drift quarantine</p>
+      <h1 class="display hero-title" data-split>Layouts change. <em>Data shouldn't.</em></h1>
+      <p class="lede" data-hero>A checkpoint that notices when a document quietly changes its layout, locks it away, and lets it through only after a person approves a one-time fix that has been checked.</p>
+      <div class="hero-cta" data-hero>
+        <a class="btn btn-lav" href="#how">See how it works</a>
+        <a class="btn btn-ghost" href="#proof">Jump to the proof</a>
+      </div>
+      <p class="fine" data-hero>Runs on free, local AI · one SQLite file · no cloud needed</p>
+
+      <div class="flow" aria-hidden="true">
+        <svg class="flow-svg" viewBox="0 0 1440 300" preserveAspectRatio="xMidYMax slice">
+          <defs>
+            <path id="p-in" d="M -80 170 C 60 170 150 205 230 170 C 320 120 300 30 215 36 C 130 42 120 140 225 190 C 330 230 520 215 700 215" />
+            <path id="p-out" d="M 740 215 C 900 215 1060 186 1200 166 C 1300 152 1380 142 1520 132" />
+          </defs>
+          <text class="flow-in"><textPath href="#p-in" id="tp-in"></textPath></text>
+          <use href="#p-out" class="ribbon" />
+          <text class="flow-out"><textPath href="#p-out" id="tp-out"></textPath></text>
+        </svg>
+        <div class="gate-pill">
+          <span class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── stack band -->
+    <section class="band">
+      <div class="band-inner">
+        <p class="eyebrow light">Built with free, open tools</p>
+        <div class="marquee" aria-label="FastAPI, SQLite, LangGraph, Ollama, Pydantic, React, Vite, SQLAlchemy">
+          <div class="marquee-track">
+            <span>FastAPI</span><span class="dot">✦</span><span>SQLite</span><span class="dot">✦</span><span>LangGraph</span><span class="dot">✦</span><span>Ollama</span><span class="dot">✦</span><span>Pydantic</span><span class="dot">✦</span><span>React</span><span class="dot">✦</span><span>Vite</span><span class="dot">✦</span><span>SQLAlchemy</span><span class="dot">✦</span><span>qwen2.5 · 7B</span><span class="dot">✦</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── problem -->
+    <section class="problem" id="problem">
+      <div class="container center">
+        <p class="eyebrow light" data-reveal>The problem</p>
+        <h2 class="display light" data-split>Confident, <em>and wrong.</em></h2>
+        <p class="lede light narrow" data-reveal>Software that reads invoices learns where each value usually sits. When a vendor redesigns its invoice, the software keeps reading the old spots. It picks up the wrong number and still says it is 97% sure.</p>
+      </div>
+
+      <div class="story" data-story>
+        <div class="story-steps">
+          <div class="story-step is-active"><span class="num">1</span><p><b>A normal invoice.</b> The reader knows the total lives next to the word “Total”.</p></div>
+          <div class="story-step"><span class="num">2</span><p><b>The vendor redesigns.</b> “Total” now shows the amount <i>before</i> tax. The real total moved to a new line, “Amount Due”.</p></div>
+          <div class="story-step"><span class="num">3</span><p><b>The reader doesn't notice.</b> It finds the exact word “Total”, reads it, and reports 97% confidence.</p></div>
+          <div class="story-step"><span class="num">4</span><p><b>We notice.</b> On this template, subtotal + tax has always equalled the total. Today it doesn't, so the invoice is held.</p></div>
+        </div>
+        <div class="story-stage">
+          <div class="invoice">
+            <div class="inv-head">
+              <span class="inv-logo">ACME<br/>TRADERS</span>
+              <span class="inv-title">Tax Invoice</span>
+            </div>
+            <div class="inv-rows">
+              <div class="row"><span>Invoice No</span><b>INV-20931</b></div>
+              <div class="row"><span>Customer</span><b>Kiran Stores</b></div>
+              <div class="row"><span>Subtotal</span><b>10,576.00</b></div>
+              <div class="row"><span>Tax</span><b>1,904.00</b></div>
+              <div class="row row-total"><span>Total</span><b><span class="v-old">12,480.00</span><span class="v-new">10,576.00</span></b></div>
+              <div class="row row-due"><span>Amount Due</span><b>12,480.00</b></div>
+            </div>
+            <div class="read-tag">
+              <span class="rt-k">reader says</span>
+              <span class="rt-v">total = <b class="rt-val">12,480.00</b></span>
+              <span class="rt-conf">97% sure</span>
+            </div>
+            <div class="rule-tag">
+              <span class="mono">10,576 + 1,904 ≠ 10,576</span>
+              <span>Held for review</span>
+            </div>
+            <div class="stamp">Quarantined</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="versus">
+          <div class="vs-card vs-old" data-reveal>
+            <p class="vs-k">Usual safety net</p>
+            <p class="vs-t">“If the reader isn't sure, ask a human.”</p>
+            <p class="vs-big"><span data-count="42.4" data-dec="1">0</span>%</p>
+            <p class="vs-s">of bad documents caught. The rest looked confident.</p>
+          </div>
+          <div class="vs-card vs-new" data-reveal>
+            <p class="vs-k">Drift quarantine</p>
+            <p class="vs-t">“If the document stopped looking like itself, hold it.”</p>
+            <p class="vs-big"><span data-count="94.5" data-dec="1">0</span>%</p>
+            <p class="vs-s">of bad documents caught, with zero normal documents held by mistake.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── four steps -->
+    <section class="how" id="how">
+      <div class="container center">
+        <p class="eyebrow" data-reveal>How it works</p>
+        <h2 class="display" data-split>Four steps. <em class="squiggle">No guesswork.</em></h2>
+      </div>
+
+      <div class="steps" data-steps>
+        <ol class="steps-nav">
+          <li class="is-active"><span>Learn what's normal</span></li>
+          <li><span>Spot the drift</span></li>
+          <li><span>Lock it away</span></li>
+          <li><span>Fix, check, release</span></li>
+        </ol>
+
+        <div class="steps-stage">
+          <!-- scene 1: learn -->
+          <div class="scene is-active" data-scene="0">
+            <div class="papers">
+              <div class="paper"></div><div class="paper"></div><div class="paper"></div><div class="paper"></div><div class="paper"><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="chips">
+              <span class="chip">Invoice No <b>→ INV-#####</b></span>
+              <span class="chip">Customer ID <b>→ ACM-####</b></span>
+              <span class="chip chip-rule">Subtotal + Tax = Total</span>
+              <span class="chip chip-rule">Invoice Date ≤ Due Date</span>
+            </div>
+            <p class="scene-cap">300 normal invoices in, one baseline out</p>
+          </div>
+          <!-- scene 2: check -->
+          <div class="scene" data-scene="1">
+            <div class="meter">
+              <div class="meter-rows">
+                <div class="mrow"><span>Labels</span><i style="--w:.35"></i></div>
+                <div class="mrow"><span>Binding</span><i style="--w:.1"></i></div>
+                <div class="mrow"><span>Kind</span><i style="--w:0"></i></div>
+                <div class="mrow"><span>Format</span><i style="--w:.2"></i></div>
+                <div class="mrow"><span>Order</span><i style="--w:.3"></i></div>
+                <div class="mrow"><span>Missing</span><i style="--w:0"></i></div>
+                <div class="mrow hot"><span>Rules</span><i style="--w:1"></i></div>
+              </div>
+              <div class="gauge">
+                <div class="gauge-track"><div class="gauge-fill"></div><div class="gauge-line"><span>flag line</span></div></div>
+                <p class="gauge-read"><span class="mono">drift score</span> <b>over the line</b></p>
+              </div>
+            </div>
+            <p class="scene-cap">7 signals · 1 score · 0.14 ms</p>
+          </div>
+          <!-- scene 3: hold -->
+          <div class="scene" data-scene="2">
+            <div class="vault">
+              <div class="doc-mini"><i></i><i></i><i></i><i></i></div>
+              <div class="cage"><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="lock"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
+            </div>
+            <div class="pipe"><span class="pipe-a">Held</span><span class="pipe-bar"><i></i></span><span class="pipe-b">Accounting</span></div>
+            <p class="scene-cap">No path out except a reviewer's decision</p>
+          </div>
+          <!-- scene 4: fix -->
+          <div class="scene" data-scene="3">
+            <div class="remap">
+              <div class="col col-f"><span>total_amount</span><span>subtotal</span><span>tax</span></div>
+              <svg class="links" viewBox="0 0 100 120" preserveAspectRatio="none"><path d="M0 20 C 50 20 50 100 100 100"/><path d="M0 60 C 50 60 50 20 100 20"/><path d="M0 100 C 50 100 50 60 100 60"/></svg>
+              <div class="col col-l"><span>“Total”</span><span>“Tax”</span><span>“Amount Due”</span></div>
+            </div>
+            <ul class="checks">
+              <li>Reviewer approved</li>
+              <li>10,576 + 1,904 = 12,480</li>
+              <li>Released · patch discarded</li>
+            </ul>
+            <p class="scene-cap">AI suggests · human decides · rules verify</p>
+          </div>
+        </div>
+
+        <div class="steps-copy">
+          <div class="copy is-active">
+            <p class="copy-n">01</p>
+            <h3>Learn what <em>normal</em> looks like</h3>
+            <p>We show it a few hundred normal documents from one template. It writes down their habits: which labels appear, where each value sits, what the values look like, and rules that always hold, like <b>subtotal + tax = total</b>. Nobody types these rules in. It finds them by itself.</p>
+          </div>
+          <div class="copy">
+            <p class="copy-n">02</p>
+            <h3>Spot the <em>drift</em></h3>
+            <p>Every new document gets a quick health check against those habits: seven signals rolled into one score. If the score crosses a line set just above what normal documents score, the document is flagged. It takes about a tenth of a millisecond.</p>
+          </div>
+          <div class="copy">
+            <p class="copy-n">03</p>
+            <h3>Lock it <em>away</em></h3>
+            <p>A flagged document isn't just marked “please review”. It is locked. The only road to downstream systems runs through code that refuses anything held. If one document in a batch drifts, the whole batch waits.</p>
+          </div>
+          <div class="copy">
+            <p class="copy-n">04</p>
+            <h3>Fix, check, <em>release</em></h3>
+            <p>A free AI running on the laptop suggests which label now holds which value, and it can only pick labels that really exist in that document. A person approves or edits. Then the fixed values are checked against the <b>same learned rules</b>. Only then does the document go through. The fix is used once and thrown away.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── signals -->
+    <section class="signals">
+      <div class="container center">
+        <p class="eyebrow" data-reveal>What it pays attention to</p>
+        <h2 class="display" data-split>It learns <em class="squiggle">habits</em>,<br/>not rules someone wrote.</h2>
+        <p class="lede narrow" data-reveal>Just words and values. It never looks at pictures, fonts or where things sit on the page, so it works with any reader that outputs text.</p>
+      </div>
+      <div class="signal-list container">
+        <div class="sig"><div class="sig-w"><span>25</span></div><div><h3>Which labels show up</h3><p>A new label like “Amount Due” appears, or “Customer ID” goes missing.</p></div></div>
+        <div class="sig"><div class="sig-w"><span>25</span></div><div><h3>Where each value was read from</h3><p>The customer ID was read from “Reference No”, a label it has never come from before.</p></div></div>
+        <div class="sig"><div class="sig-w"><span>25</span></div><div><h3>Rules between values</h3><p>Subtotal + tax stopped equalling the total, or the due date is now before the invoice date.</p></div></div>
+        <div class="sig"><div class="sig-w"><span>15</span></div><div><h3>What kind of value it is</h3><p>A field that always holds a date suddenly holds an amount.</p></div></div>
+        <div class="sig"><div class="sig-w"><span>15</span></div><div><h3>What the value looks like</h3><p>Invoice numbers always look like INV-99999. This one looks like REF-88213.</p></div></div>
+        <div class="sig"><div class="sig-w"><span>15</span></div><div><h3>Order and sections</h3><p>Labels come in a different order, or a whole section disappeared.</p></div></div>
+        <div class="sig"><div class="sig-w"><span>5</span></div><div><h3>Values that went missing</h3><p>A field that is almost always filled came out empty.</p></div></div>
+        <p class="sig-note">The number is how much each signal counts toward the drift score. A rule only counts if it held in at least 99% of at least 20 normal documents.</p>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── architecture -->
+    <section class="arch" id="architecture">
+      <div class="container center">
+        <p class="eyebrow" data-reveal>Inside the machine</p>
+        <h2 class="display" data-split>How the pieces <em>fit together.</em></h2>
+        <p class="lede narrow" data-reveal>Pick a document and watch where it goes.</p>
+        <div class="arch-toggle" role="group" aria-label="Choose a document to follow">
+          <button class="btn btn-lav is-on" data-route="normal">Follow a normal invoice</button>
+          <button class="btn btn-ghost" data-route="drift">Follow a drifted invoice</button>
+        </div>
+      </div>
+
+      <div class="arch-frame container">
+        <svg class="arch-svg" viewBox="0 0 1200 660" role="img" aria-labelledby="arch-title">
+          <title id="arch-title">System diagram: documents pass through the existing reader, a fingerprint, the drift check and the hard gate. Normal documents go downstream. Drifted documents are held, get an AI remap proposal, human review and a release check before delivery.</title>
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--ink)"/></marker>
+          </defs>
+
+          <!-- wires -->
+          <g class="wires" fill="none" stroke="var(--ink)" stroke-width="2">
+            <path id="w1" d="M150 170 H210" marker-end="url(#arr)"/>
+            <path id="w2" d="M370 170 H430" marker-end="url(#arr)"/>
+            <path id="w3" d="M590 170 H650" marker-end="url(#arr)"/>
+            <path id="w4" d="M810 170 H870" marker-end="url(#arr)"/>
+            <path id="w5" d="M1010 170 H1050 V110 H1070" marker-end="url(#arr)"/>
+            <path id="w6" d="M940 215 V300" marker-end="url(#arr)"/>
+            <path id="w7" d="M870 345 H770" marker-end="url(#arr)"/>
+            <path id="w8" d="M600 345 H530" marker-end="url(#arr)"/>
+            <path id="w9" d="M440 390 V440" marker-end="url(#arr)"/>
+            <path id="w10" d="M530 485 H860" marker-end="url(#arr)"/>
+            <path id="w11" d="M1010 485 H1110 V140" marker-end="url(#arr)"/>
+            <path id="w12" d="M350 345 H250" marker-end="url(#arr)"/>
+            <path id="wb" d="M730 215 V250" stroke-dasharray="4 5"/>
+          </g>
+
+          <!-- routes the dot follows (invisible) -->
+          <path id="route-normal" class="route" d="M80 170 H290 H510 H730 H940 H1030 V110 H1140"/>
+          <path id="route-drift" class="route" d="M80 170 H290 H510 H730 H940 V345 H685 H440 V485 H935 H1110 V110 H1140"/>
+
+          <!-- nodes -->
+          <g class="node" data-n="docs"><rect x="10" y="130" width="140" height="80" rx="16"/><text x="80" y="165">Documents</text><text x="80" y="187" class="t-s">text in</text></g>
+          <g class="node" data-n="reader"><rect x="210" y="130" width="160" height="80" rx="16"/><text x="290" y="165">Existing reader</text><text x="290" y="187" class="t-s">left unchanged</text></g>
+          <g class="node" data-n="fp"><rect x="430" y="130" width="160" height="80" rx="16"/><text x="510" y="165">Fingerprint</text><text x="510" y="187" class="t-s">labels · values</text></g>
+          <g class="node n-accent" data-n="check"><rect x="650" y="130" width="160" height="80" rx="16"/><text x="730" y="165">Drift check</text><text x="730" y="187" class="t-s">7 signals → score</text></g>
+          <g class="node n-dark" data-n="gate"><rect x="870" y="125" width="140" height="90" rx="45"/><text x="940" y="165">Hard gate</text><text x="940" y="187" class="t-s">pass or hold</text></g>
+          <g class="node n-green" data-n="down"><rect x="1070" y="70" width="120" height="80" rx="16"/><text x="1130" y="105">Downstream</text><text x="1130" y="127" class="t-s">accounting</text></g>
+          <g class="node n-base" data-n="base"><rect x="640" y="250" width="180" height="56" rx="14"/><text x="730" y="283">Learned baseline</text></g>
+          <g class="node n-coral" data-n="quar"><rect x="870" y="300" width="140" height="90" rx="16"/><text x="940" y="340">Quarantine</text><text x="940" y="362" class="t-s">locked</text></g>
+          <g class="node n-lav" data-n="ai"><rect x="600" y="300" width="170" height="90" rx="16"/><text x="685" y="336">AI remap</text><text x="685" y="358" class="t-s">propose → validate</text><text x="685" y="376" class="t-s">free local model</text></g>
+          <g class="node" data-n="human"><rect x="350" y="300" width="180" height="90" rx="16"/><text x="440" y="340">Human review</text><text x="440" y="362" class="t-s">approve · edit · reject</text></g>
+          <g class="node n-dark" data-n="patch"><rect x="350" y="440" width="180" height="90" rx="16"/><text x="440" y="478">One-off patch</text><text x="440" y="500" class="t-s">re-read this doc only</text></g>
+          <g class="node n-accent" data-n="verify"><rect x="860" y="440" width="150" height="90" rx="16"/><text x="935" y="478">Release check</text><text x="935" y="500" class="t-s">same learned rules</text></g>
+          <g class="node n-muted" data-n="rej"><rect x="130" y="310" width="120" height="70" rx="16"/><text x="190" y="350">Rejected</text></g>
+
+          <text x="935" y="560" class="t-note">fails? release blocked, proposal stays open</text>
+
+          <!-- sqlite strip -->
+          <g class="db"><rect x="10" y="604" width="1180" height="48" rx="24"/><text x="600" y="634">One SQLite file holds it all: documents · baselines · proposals · audit trail · delivered records</text></g>
+
+          <circle class="dot" r="9" cx="80" cy="170"/>
+        </svg>
+        <p class="arch-status" aria-live="polite">Press a button to send an invoice through.</p>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── under the hood -->
+    <section class="hood">
+      <div class="container center">
+        <p class="eyebrow" data-reveal>Under the hood</p>
+        <h2 class="display" data-split>The four <em class="squiggle">small tricks</em><br/>that make it work.</h2>
+      </div>
+      <div class="container hood-grid">
+        <article class="hcard" data-reveal>
+          <p class="hk">01 · The score</p>
+          <h3>Seven signals, <em>one number</em></h3>
+          <p>Each signal gives a value from 0 to 1. They're added up with weights. The flag line is set just above the 99.5th-percentile score of normal documents the system never trained on, plus a small margin.</p>
+          <div class="weights">
+            <span style="--w:25">labels</span><span style="--w:25">binding</span><span style="--w:25">rules</span><span style="--w:15">kind</span><span style="--w:15">format</span><span style="--w:15">order</span><span style="--w:5">missing</span>
+          </div>
+        </article>
+        <article class="hcard hcard-dark" data-reveal>
+          <p class="hk">02 · The gate</p>
+          <h3>Four states, <em>one door</em></h3>
+          <p>Every document is in exactly one state. Only two of them may leave, and there is exactly one function that delivers. Call it for a held document and it throws an error.</p>
+          <div class="states">
+            <span class="st st-pass">Passed</span><span class="st st-q">Quarantined</span><span class="st st-rel">Released</span><span class="st st-rej">Rejected</span>
+          </div>
+          <pre class="code"><span class="c-k">DELIVERABLE</span> = (PASSED, RELEASED)
+<span class="c-c"># anything else raises QuarantineViolation</span></pre>
+        </article>
+        <article class="hcard hcard-lav" data-reveal>
+          <p class="hk">03 · The AI's leash</p>
+          <h3>It can only pick <em>what's there</em></h3>
+          <p>For each held document we build a fresh answer form. The label box is a dropdown of labels found in <i>that</i> document. Nothing else. If the answer comes back broken, the errors are sent back and it gets up to three tries.</p>
+          <pre class="code">label: <span class="c-k">Literal</span>[<span class="c-s">"Invoice No"</span>, <span class="c-s">"Total"</span>,
+               <span class="c-s">"Amount Due"</span>, …] | <span class="c-k">None</span></pre>
+        </article>
+        <article class="hcard hcard-green" data-reveal>
+          <p class="hk">04 · The release check</p>
+          <h3>The same rules, <em>used twice</em></h3>
+          <p>The rules that caught the drift now check the fix. If the AI, or the person, mapped something wrong, the maths stops adding up and the release is blocked. A reviewer can override, but only with a written note, and that goes in the audit trail.</p>
+          <pre class="code">subtotal + tax = total_amount  <span class="c-ok">✓</span>
+invoice_date ≤ due_date       <span class="c-ok">✓</span>
+invoice_number ~ INV-#####    <span class="c-ok">✓</span></pre>
+        </article>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── proof -->
+    <section class="proof" id="proof">
+      <div class="proof-pin">
+        <div class="container proof-head">
+          <p class="eyebrow light">Proof, not promises</p>
+          <h2 class="display light" data-split>Measured, <em>five times over.</em></h2>
+          <p class="lede light narrow">Three document types, eight kinds of layout change, five random seeds, two different readers. Nearly 25,000 test documents in all.</p>
+        </div>
+        <div class="cards-track">
+          <div class="pcard pc-lav"><p class="pk">Bad documents caught</p><p class="pnum"><span data-count="94.5" data-dec="1">0</span>%</p><p class="ps">The usual confidence check catches 42.4%. To catch the rest it would have to send every clean document to a human too.</p></div>
+          <div class="pcard pc-cream"><p class="pk">Normal documents held by mistake</p><p class="pnum">0%</p><p class="ps">Across 7,500 normal documents the system had never seen.</p></div>
+          <div class="pcard pc-orange"><p class="pk">Confident mistakes caught</p><p class="pnum"><span data-count="92.8" data-dec="1">0</span>%</p><p class="ps">Wrong values the reader was at least 80% sure about. These are the ones that normally slip through.</p></div>
+          <div class="pcard pc-beige"><p class="pk">Wrong values still getting out</p><p class="pnum sm">43.5% <span class="arrow">→</span> 2.4%</p><p class="ps">Share of changed-layout documents that deliver a wrong value, without and with the checkpoint.</p></div>
+          <div class="pcard pc-green"><p class="pk">Bad AI fixes that got through</p><p class="pnum">0 <span class="of">of 71</span></p><p class="ps">The release check blocked all 17 wrong suggestions from the free local model.</p></div>
+          <div class="pcard pc-pink"><p class="pk">Without the learned rules</p><p class="pnum"><span data-count="77.6" data-dec="1">0</span>%</p><p class="ps">Take the rules away and confident mistakes caught drop from 92% to 77.6%. That's why they're in the main claim.</p></div>
+          <div class="pcard pc-cream"><p class="pk">A second, dumber reader</p><p class="pnum sm">0% <span class="arrow">vs</span> 80.7%</p><p class="ps">A simple pattern-matching reader has no useful confidence at all. Confidence catches nothing, we catch 80.7%.</p></div>
+          <div class="pcard pc-lav"><p class="pk">Cost of a check</p><p class="pnum"><span data-count="0.14" data-dec="2">0</span><span class="unit">ms</span></p><p class="ps">Per document on a laptop CPU. The AI only runs for documents that were held.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── novelty -->
+    <section class="novel" id="novel">
+      <div class="container center">
+        <p class="eyebrow" data-reveal>Why it can be patented</p>
+        <h2 class="display" data-split>The pieces exist.<br/><em class="squiggle">This combination</em> doesn't.</h2>
+        <p class="lede narrow" data-reveal>We went through patents, papers and products. Each part shows up somewhere. Nobody puts them together like this.</p>
+      </div>
+
+      <div class="container compare">
+        <div class="cmp-head"><span>What others do</span><span>What we do</span></div>
+        <div class="cmp" data-reveal><p class="them">Compare page images and box positions to spot layout changes.</p><p class="us">Only words and values. No pictures, no coordinates.</p></div>
+        <div class="cmp" data-reveal><p class="them">Check data with rules that a person writes by hand.</p><p class="us">Rules are <b>learned</b> from the template's own past output.</p></div>
+        <div class="cmp" data-reveal><p class="them">Send low-confidence results to a human.</p><p class="us">A hard lock, however confident the reader is.</p></div>
+        <div class="cmp" data-reveal><p class="them">Fix it by rebuilding the template or saving the fix for next time.</p><p class="us">One fix, one document, then it's gone.</p></div>
+        <div class="cmp" data-reveal><p class="them">Let AI match fields freely and trust what it says.</p><p class="us">The AI can only pick labels that exist, and its answer is <b>re-checked</b>.</p></div>
+      </div>
+
+      <div class="container">
+        <div class="heart" data-reveal>
+          <div class="heart-l">
+            <p class="eyebrow">The heart of the claim</p>
+            <p class="heart-t">The learned rules are used <em>twice</em>: once to catch the drift, and again to prove the fix is right before anything is released.</p>
+          </div>
+          <div class="loop" aria-hidden="true">
+            <svg viewBox="0 0 220 220"><circle cx="110" cy="110" r="84" class="loop-c"/><circle cx="110" cy="110" r="84" class="loop-run"/></svg>
+            <span class="loop-a">catch</span><span class="loop-b">verify</span><span class="loop-mid">learned<br/>rules</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="honest" data-reveal>
+          <h3 class="display-s">Honest about <em>the gaps.</em></h3>
+          <div class="honest-items">
+            <div class="h-item"><span class="badge-c">Synthetic<br/>data</span><p>All tests use generated documents. That's fine for filing. Real invoices would make it stronger, and can be added later.</p></div>
+            <div class="h-item"><span class="badge-c">“Obvious?”</span><p>The main risk. An examiner may say we just combined known parts. The defence is how the parts depend on each other.</p></div>
+            <div class="h-item"><span class="badge-c">Plays it<br/>safe</span><p>About 70% of harmless layout changes get held too. Safe, but it means extra human reviews.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── faq -->
+    <section class="faq" id="faq">
+      <div class="container faq-grid">
+        <div>
+          <p class="eyebrow" data-reveal>Questions</p>
+          <h2 class="display" data-split>Good <em>questions.</em></h2>
+        </div>
+        <div class="faq-list">
+          <details><summary>Why not just trust the confidence score?</summary><p>Because the worst mistakes come with high confidence. When a label is reused, the reader finds the exact word it expects and is as sure as it ever gets. The only confidence threshold that catches those also sends every clean document to a human.</p></details>
+          <details><summary>Why test on made-up documents?</summary><p>With generated documents we know the right answer for every field, so we can count every mistake exactly. A patent doesn't need real-world data. We also tested on 41 documents written by a separate AI model to check we weren't fooling ourselves.</p></details>
+          <details><summary>Does the AI get to decide anything?</summary><p>No. It only suggests. A person approves, edits or rejects, and even an approved fix must pass the learned rules before release. The AI can't invent labels, because its answer form only offers labels found in that document.</p></details>
+          <details><summary>Why not look at the page image?</summary><p>That's what most existing systems do, and it's a deliberate choice not to. Working only on text and values makes this work behind any reader that outputs text, and keeps it clearly apart from the image-based prior art.</p></details>
+          <details><summary>What does it cost to run?</summary><p>Almost nothing. The check is about 0.14 ms per document. The AI runs locally through Ollama, for free, and only for held documents. Everything lives in one SQLite file.</p></details>
+          <details><summary>So, can this actually be patented?</summary><p>We think it has a real shot. Nothing we found does the full combination, and there's a measured technical effect: wrong data is physically stopped from reaching other systems. A registered patent agent still needs to run a formal search and shape the claim wording.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────── cta -->
+    <section class="cta">
+      <div class="cta-card">
+        <div class="floaters" aria-hidden="true">
+          <span class="fl f1">Invoice No</span><span class="fl f2">Amount Due</span><span class="fl f3">Customer ID</span><span class="fl f4">Due Date</span><span class="fl f5">Subtotal</span><span class="fl f6">GST</span><span class="fl f7">Grand Total</span><span class="fl f8">Meter ID</span>
+        </div>
+        <p class="eyebrow light">What happens next</p>
+        <h2 class="display light" data-split>Layouts drift.<br/><em>The truth stays put.</em></h2>
+        <ol class="next">
+          <li><span>1</span>Keep it private until it's filed</li>
+          <li><span>2</span>Hand the draft to a registered patent agent</li>
+          <li><span>3</span>File a provisional application in India</li>
+          <li><span>4</span>Add real-world results within 12 months</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container foot-top">
+      <div>
+        <p class="eyebrow">In the repo</p>
+        <ul>
+          <li><span class="mono">backend/app/drift</span> the checkpoint</li>
+          <li><span class="mono">ui/</span> the review console</li>
+          <li><span class="mono">docs/patent</span> draft, prior art, evidence</li>
+        </ul>
+      </div>
+      <div>
+        <p class="eyebrow">Ground rules</p>
+        <ul>
+          <li>Text and values only, never pixels</li>
+          <li>One-off fixes, no saved patches</li>
+          <li>Hard lock, not confidence routing</li>
+          <li>Free models only</li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-mark container" aria-hidden="true">
+      <span class="mark xl"><i></i><i></i><i></i><i></i><i></i></span>
+      <span class="foot-word">Quarantine</span>
+    </div>
+    <div class="container foot-base"><span>Template-Drift Quarantine · 2026</span><span>Confidential until filed</span></div>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

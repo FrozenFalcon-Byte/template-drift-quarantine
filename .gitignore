@@ -6,3 +6,5 @@ ui/dist/
 .DS_Store
 data/
 .env
+site/dist/
+site/.vercel/
