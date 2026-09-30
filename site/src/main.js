@@ -235,61 +235,189 @@ $$('[data-count]').forEach((el, i) => {
   ScrollTrigger.create({ trigger: el, start: 'top 92%', once: true, onEnter: () => countUp(el, (i % 4) * 0.08) })
 })
 
-/* ───────────────────────── hero pipeline */
+/* ───────────────────────── hero: the checkpoint */
 ;(function hero() {
-  const svg = $('.pipe')
-  const laneA = $('#lane-a')
-  const laneB = $('#lane-b')
-  const tokA = $('.tok-a')
-  const tokB = $('.tok-b')
-  const node = (cls) => $(`.pnode.${cls}`, svg)
-  const flash = (el) => { el.classList.remove('flash'); void el.getBoundingClientRect(); el.classList.add('flash') }
-  // progress along lane b where x reaches a given value on the way right
-  const L = laneB.getTotalLength()
-  const at = (x) => {
-    for (let d = 0; d <= L; d += 2) if (laneB.getPointAtLength(d).x >= x && d > 60) return d / L
-    return 1
+  const wrap = $('.stage-wrap')
+  if (!wrap) return
+  const st = $('.stage', wrap)
+  const q = (s) => $(s, st)
+  const doc = q('.hdoc'), beam = q('.beam'), scanner = q('.scanner'), gate = q('.gate'), bar = q('.gate .bar')
+  const trap = q('.trap'), flaps = $$('.trap i', st), vault = q('.vault'), readout = q('.readout'), rule = q('.ro-rule')
+  const gauge = q('.gauge'), needle = q('.needle'), gval = q('.g-val'), remap = q('.remap'), rmLines = $$('.rm-line', st)
+  const okBtn = q('.rm-ok'), cursor = q('.cursor'), tray = q('.tray'), trayN = q('.tray-n'), stamp = q('.stamp'), tv = q('.tv')
+  const belts = $$('.belt', st)
+  const cap = $('.hero-cap .cap-t'), dots = $$('.hero-cap .cap-dots li')
+
+  const FIELDS = ['Invoice No', 'Date', 'Subtotal', 'Tax', 'Total']
+  $('.chips', st).innerHTML = FIELDS.map((f) => `<span class="chip">${f}</span>`).join('') + '<span class="chip new">Amount Due · new</span>'
+  const chips = $$('.chip', st)
+  const CAPS = [
+    'Reading the extracted fields',
+    'Scoring them against the learned baseline',
+    'Under the limit: delivered untouched',
+    'Over the limit: held, nothing leaves',
+    'A one-off remap, approved by a person',
+    'Checked against its own totals, then released',
+  ]
+  const DW = 112, DH = 138
+  const DESK = { W: 960, H: 505, beltY: 290, scanX: 230, gateX: 345,
+    readout: { x: 380, y: 16, w: 340 }, gauge: { x: 742, y: 16, w: 190 },
+    remap: { x: 360, y: 318, w: 360, h: 150 }, tray: { x: 800, w: 136, h: 96 } }
+  const MOB = { W: 540, H: 575, beltY: 360, scanX: 110, gateX: 222,
+    readout: { x: 14, y: 12, w: 330 }, gauge: { x: 356, y: 12, w: 170 },
+    remap: { x: 200, y: 388, w: 326, h: 150 }, tray: { x: 410, w: 120, h: 96 } }
+  let L = null
+  let tl = null
+  let delivered = 1284
+
+  const px = (el, o) => { for (const k in o) el.style[k] = o[k] + 'px' }
+  function place() {
+    const trapL = L.scanX - DW / 2 - 6, trapR = L.scanX + DW / 2 + 6
+    st.style.width = L.W + 'px'; st.style.height = L.H + 'px'
+    px(belts[0], { left: -40, top: L.beltY, width: trapL + 40 })
+    px(belts[1], { left: trapR, top: L.beltY, width: L.tray.x + 30 - trapR })
+    px(trap, { left: trapL, top: L.beltY, width: trapR - trapL })
+    px(scanner, { left: L.scanX - 72, top: L.beltY - 178, width: 144, height: 178 })
+    px(beam, { left: L.scanX - 64, width: 128, top: L.beltY - 160 })
+    px(gate, { left: L.gateX - 15, top: L.beltY - 156, height: 156 })
+    px(vault, { left: L.scanX - (DW + 28) / 2, top: L.beltY + 22, width: DW + 28, height: DH + 40 })
+    px(readout, { left: L.readout.x, top: L.readout.y, width: L.readout.w })
+    px(gauge, { left: L.gauge.x, top: L.gauge.y, width: L.gauge.w })
+    px(remap, { left: L.remap.x, top: L.remap.y, width: L.remap.w, height: L.remap.h })
+    px(tray, { left: L.tray.x, top: L.beltY + 12 - L.tray.h, width: L.tray.w, height: L.tray.h })
   }
-  const pHold = at(450)
-  const pAi = at(590)
-  const pCheck = at(760)
-  const seg = (path, start, end) => ({ motionPath: { path, start, end }, ease: 'none' })
 
-  if (reduce) {
-    gsap.set(tokA, { x: 610, y: 80 })
-    gsap.set(tokB, { x: 450, y: 190 })
-    return
+  function say(i) {
+    dots.forEach((d, k) => { d.classList.toggle('on', k === i); d.classList.toggle('warm', k === i && i >= 3) })
+    gsap.to(cap, { opacity: 0, y: -6, duration: 0.18, overwrite: true, onComplete() {
+      cap.textContent = CAPS[i]
+      gsap.fromTo(cap, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.3 })
+    } })
   }
-  const a = gsap.timeline({ repeat: -1, paused: true })
-    .set(tokA, { opacity: 1 })
-    .to(tokA, { ...seg(laneA, 0, 0.33), duration: 1.2 })
-    .call(() => flash(node('gate')))
-    .to(tokA, { ...seg(laneA, 0.33, 1), duration: 2.2 })
-    .call(() => flash(node('out')))
-    .to(tokA, { opacity: 0, duration: 0.3 })
-    .to({}, { duration: 1.6 })
+  // the dial is not linear: the limit (0.040) sits at 30% of the arc, 0.5 at the end
+  function readNeedle() {
+    const k = Math.min(1, Math.max(0, (gsap.getProperty(needle, 'rotation') + 90) / 180))
+    const v = k <= 0.3 ? (k / 0.3) * 0.04 : 0.04 + ((k - 0.3) / 0.7) * 0.5
+    gval.textContent = v.toFixed(3)
+  }
+  function bump() {
+    delivered += 1
+    trayN.textContent = delivered.toLocaleString('en-US')
+    gsap.fromTo(tray, { scale: 1.07 }, { scale: 1, duration: 0.6, ease: 'elastic.out(1, .45)' })
+  }
+  function reset(drift) {
+    doc.classList.toggle('drift', drift)
+    doc.classList.remove('mapped', 'fixed')
+    tv.textContent = drift ? '10,576' : '12,480'
+    chips.forEach((c) => c.classList.remove('ok', 'bad', 'in'))
+    rule.classList.remove('in')
+    gauge.classList.remove('over')
+    okBtn.classList.remove('done'); okBtn.textContent = 'Approve'
+    gsap.set(rmLines, { clipPath: 'inset(0 100% 0 0)' })
+    gsap.set(stamp, { opacity: 0 })
+  }
 
-  const b = gsap.timeline({ repeat: -1, paused: true, delay: 1.8 })
-    .call(() => tokB.classList.remove('fixed'))
-    .set(tokB, { opacity: 1 })
-    .to(tokB, { ...seg(laneB, 0, pHold), duration: 1.8 })
-    .call(() => flash(node('hold')))
-    .to({}, { duration: 0.9 })
-    .to(tokB, { ...seg(laneB, pHold, pAi), duration: 0.8 })
-    .call(() => { flash(node('ai')); tokB.classList.add('fixed') })
-    .to({}, { duration: 0.9 })
-    .to(tokB, { ...seg(laneB, pAi, pCheck), duration: 1 })
-    .call(() => flash(node('check')))
-    .to(tokB, { ...seg(laneB, pCheck, 1), duration: 0.7 })
-    .call(() => flash(node('out')))
-    .to(tokB, { opacity: 0, duration: 0.3 })
-    .to({}, { duration: 0.8 })
+  function cycle(drift) {
+    const onBelt = L.beltY - DH
+    const scanAt = L.scanX - DW / 2
+    const trayAt = L.tray.x + 8
+    const inVault = L.beltY + 30
+    const f = drift ? 0.797 : 0.09
+    const t = gsap.timeline()
+    t.call(() => reset(drift))
+      .set(doc, { x: -DW - 50, y: onBelt, opacity: 1, scale: 1 })
+      .call(say, [0])
+      .to(doc, { x: scanAt, duration: 1.3, ease: 'power2.inOut' })
+      .to(needle, { rotation: -90, svgOrigin: '70 74', duration: 0.8, ease: 'power2.inOut', onUpdate: readNeedle }, '<')
+      .addLabel('scan')
+      .set(beam, { top: L.beltY - 160, opacity: 1 })
+      .to(beam, { top: L.beltY - 6, duration: 1, ease: 'sine.inOut' })
+      .to(beam, { opacity: 0, duration: 0.2 })
+    FIELDS.forEach((_, i) => t.call(() => chips[i].classList.add(drift && i === 4 ? 'bad' : 'ok'), null, `scan+=${0.1 + i * 0.17}`))
+    if (drift) {
+      t.call(() => chips[5].classList.add('in'), null, 'scan+=1')
+      t.call(() => rule.classList.add('in'), null, 'scan+=1.2')
+    }
+    t.call(say, [1])
+      .to(needle, { rotation: -90 + 180 * f, svgOrigin: '70 74', duration: 1.1, ease: drift ? 'back.out(2.4)' : 'power3.out', onUpdate: readNeedle })
+      .call(() => gauge.classList.toggle('over', drift), null, '<0.35')
+      .to({}, { duration: 0.5 })
 
-  gsap.set([tokA, tokB], { opacity: 0 })
-  ScrollTrigger.create({
-    trigger: svg, start: 'top bottom', end: 'bottom top',
-    onToggle: (st) => [a, b].forEach((t) => (st.isActive ? t.play() : t.pause())),
-  })
+    if (!drift) {
+      return t.call(say, [2])
+        .to(doc, { x: trayAt, duration: 1.6, ease: 'power2.inOut' })
+        .to(doc, { x: trayAt + 50, scale: 0.85, opacity: 0, duration: 0.45, ease: 'power2.in' })
+        .call(bump)
+        .to({}, { duration: 0.6 })
+    }
+
+    return t.call(() => { say(3); scanner.classList.add('alarm'); gate.classList.add('shut'); belts.forEach((b) => b.classList.add('stop')) })
+      .to(bar, { scaleY: 1, duration: 0.6, ease: 'bounce.out' })
+      .to(doc, { x: scanAt + 5, duration: 0.07, repeat: 5, yoyo: true, ease: 'sine.inOut' }, '-=0.2')
+      .addLabel('drop', '+=0.2')
+      .to(flaps[0], { rotation: 86, duration: 0.3, ease: 'power2.in' }, 'drop')
+      .to(flaps[1], { rotation: -86, duration: 0.3, ease: 'power2.in' }, 'drop')
+      .to(doc, { y: inVault, duration: 0.8, ease: 'bounce.out' }, 'drop+=.12')
+      .to(flaps, { rotation: 0, duration: 0.35, ease: 'power2.out' }, 'drop+=.75')
+      .call(() => vault.classList.add('on'), null, 'drop+=.5')
+      .to({}, { duration: 0.7 })
+      // remap
+      .call(say, [4])
+      .fromTo(remap, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' })
+      .to(rmLines[0], { clipPath: 'inset(0 0% 0 0)', duration: 0.9, ease: 'steps(28)' })
+      .call(() => doc.classList.add('mapped'))
+      .fromTo(cursor,
+        { x: L.remap.x + 60, y: L.remap.y + L.remap.h + 10, opacity: 0 },
+        { x: L.remap.x + L.remap.w - 52, y: L.remap.y + L.remap.h - 26, opacity: 1, duration: 0.9, ease: 'power2.inOut' })
+      .to(okBtn, { scale: 0.88, duration: 0.1, yoyo: true, repeat: 1 })
+      .to(cursor, { scale: 0.85, duration: 0.1, yoyo: true, repeat: 1, transformOrigin: '0 0' }, '<')
+      .call(() => { okBtn.classList.add('done'); okBtn.textContent = 'Approved' })
+      .to(cursor, { opacity: 0, x: '+=30', y: '+=24', duration: 0.4 }, '+=0.3')
+      // verify & release
+      .call(say, [5])
+      .to(rmLines[1], { clipPath: 'inset(0 0% 0 0)', duration: 0.9, ease: 'steps(30)' })
+      .call(() => { doc.classList.add('fixed'); tv.textContent = '12,480' })
+      .fromTo(stamp, { opacity: 0, scale: 2.4, rotation: -50 }, { opacity: 1, scale: 1, rotation: -14, duration: 0.5, ease: 'back.out(3)' })
+      .call(() => vault.classList.remove('on'), null, '+=0.3')
+      .addLabel('rise')
+      .to(flaps[0], { rotation: 86, duration: 0.3 }, 'rise')
+      .to(flaps[1], { rotation: -86, duration: 0.3 }, 'rise')
+      .to(doc, { y: onBelt, duration: 0.8, ease: 'power3.out' }, 'rise+=.15')
+      .to(flaps, { rotation: 0, duration: 0.3 }, 'rise+=.8')
+      .call(() => { scanner.classList.remove('alarm'); gate.classList.remove('shut'); belts.forEach((b) => b.classList.remove('stop')) })
+      .to(bar, { scaleY: 0, duration: 0.45, ease: 'power2.in' })
+      .to(remap, { opacity: 0, y: 12, duration: 0.45 }, '<')
+      .to(doc, { x: trayAt, duration: 1.5, ease: 'power2.inOut' }, '-=0.1')
+      .to(doc, { x: trayAt + 50, scale: 0.85, opacity: 0, duration: 0.45, ease: 'power2.in' })
+      .call(bump)
+      .to({}, { duration: 0.8 })
+  }
+
+  let visible = false
+  function build() {
+    const next = wrap.clientWidth < 620 ? MOB : DESK
+    const k = wrap.clientWidth / next.W
+    st.style.transform = `scale(${k})`
+    wrap.style.height = next.H * k + 'px'
+    if (next === L) return
+    L = next
+    tl?.kill()
+    gsap.set([bar, flaps, remap, cursor], { clearProps: 'all' })
+    ;[scanner, gate, vault].forEach((el) => el.classList.remove('alarm', 'shut', 'on'))
+    belts.forEach((b) => b.classList.remove('stop'))
+    place()
+    tl = gsap.timeline({ repeat: -1, paused: true }).add(cycle(false)).add(cycle(true))
+    if (reduce) { tl.progress(0.8, false).pause(); return }
+    if (visible) tl.play()
+  }
+  build()
+  new ResizeObserver(build).observe(wrap)
+  if (!reduce) {
+    ScrollTrigger.create({
+      trigger: wrap, start: 'top bottom', end: 'bottom top',
+      onToggle: (s) => { visible = s.isActive; visible ? tl.play() : tl.pause() },
+    })
+  }
 })()
 
 /* ───────────────────────── scrollies */
