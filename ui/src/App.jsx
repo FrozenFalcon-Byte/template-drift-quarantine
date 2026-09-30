@@ -74,7 +74,11 @@ function Topbar({ active, stats, reviewer, setReviewer }) {
     <header className={`topbar ${lifted ? 'lifted' : ''}`}>
       <div className="topbar-inner">
         <a className="brand" href="#/">
-          <span className="mark" aria-hidden><i /><i /><i /><i /><i /></span>
+          <svg className="mark" viewBox="0 0 32 32" aria-hidden>
+            <path className="br l" d="M11 6H7v20h4" />
+            <path className="br r" d="M21 6h4v20h-4" />
+            <rect className="core" x="12" y="10.5" width="8" height="11" rx="2" />
+          </svg>
           <span>
             <b>Quarantine</b>
             <small>Extraction review</small>

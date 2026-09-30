@@ -7,468 +7,848 @@ gsap.registerPlugin(ScrollTrigger, MotionPathPlugin)
 
 const $ = (s, r = document) => r.querySelector(s)
 const $$ = (s, r = document) => [...r.querySelectorAll(s)]
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-const desktop = () => matchMedia('(min-width: 1081px)').matches
+const SVG = 'http://www.w3.org/2000/svg'
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+const narrow = () => innerWidth <= 960
+const topH = () => $('.top').offsetHeight
+// where a scrolly step becomes active; lower on phones, where the figure sits above the steps
+const LINE = () => (narrow() ? '82%' : '62%')
+const svgEl = (tag, attrs = {}, parent) => {
+  const el = document.createElementNS(SVG, tag)
+  for (const k in attrs) el.setAttribute(k, attrs[k])
+  if (parent) parent.append(el)
+  return el
+}
 
 /* ───────────────────────── smooth scroll */
 let lenis = null
-if (!reduced) {
-  lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1 })
+if (!reduce) {
+  lenis = new Lenis({ lerp: 0.12, wheelMultiplier: 1 })
   lenis.on('scroll', ScrollTrigger.update)
   gsap.ticker.add((t) => lenis.raf(t * 1000))
   gsap.ticker.lagSmoothing(0)
 }
-const scrollTo = (target, offset = -90) =>
-  lenis ? lenis.scrollTo(target, { offset, duration: 1.4 }) : window.scrollTo({ top: (typeof target === 'number' ? target : target.getBoundingClientRect().top + scrollY) + offset })
+function goTo(el) {
+  const y = el.getBoundingClientRect().top + scrollY - topH() - 12
+  if (lenis) lenis.scrollTo(y, { duration: 1.1 })
+  else scrollTo({ top: y })
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#"]')
+  if (!a) return
+  const id = a.getAttribute('href').slice(1)
+  const el = id ? document.getElementById(id) : null
+  if (!el) return
+  e.preventDefault()
+  closeMenu()
+  goTo(el)
+  history.replaceState(null, '', `#${id}`)
+})
 
-$$('a[href^="#"]').forEach((a) =>
-  a.addEventListener('click', (e) => {
-    const id = a.getAttribute('href')
-    const el = id === '#top' ? document.body : $(id)
-    if (!el) return
-    e.preventDefault()
-    closeSheet()
-    scrollTo(id === '#top' ? 0 : el)
-  }),
-)
+/* ───────────────────────── theme */
+$('.theme-btn').addEventListener('click', () => {
+  const root = document.documentElement
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+  root.dataset.theme = dark ? 'light' : 'dark'
+  try { localStorage.setItem('tdq-docs-theme', root.dataset.theme) } catch (e) { /* storage blocked */ }
+})
 
-/* ───────────────────────── split headings into masked words */
+/* ───────────────────────── mobile menu */
+const side = $('.side')
+const scrim = $('.scrim')
+const menuBtn = $('.menu-btn')
+function openMenu() {
+  side.classList.add('open')
+  menuBtn.setAttribute('aria-expanded', 'true')
+  scrim.hidden = false
+  requestAnimationFrame(() => scrim.classList.add('on'))
+}
+function closeMenu() {
+  if (!side.classList.contains('open')) return
+  side.classList.remove('open')
+  menuBtn.setAttribute('aria-expanded', 'false')
+  scrim.classList.remove('on')
+  setTimeout(() => { scrim.hidden = true }, 300)
+}
+menuBtn.addEventListener('click', () => (side.classList.contains('open') ? closeMenu() : openMenu()))
+scrim.addEventListener('click', closeMenu)
+
+/* ───────────────────────── scroll spy, crumb, pager, progress */
+const sections = $$('.doc .sec')
+const links = new Map($$('.grp a').map((a) => [a.getAttribute('href').slice(1), a]))
+const ind = $('.side-ind')
+const crumb = $('.crumb')
+const pagerPrev = $('.pg.prev')
+const pagerNext = $('.pg.next')
+const progress = $('.read-progress span')
+let current = null
+
+function placeIndicator() {
+  const a = current && links.get(current.id)
+  if (!a || a.classList.contains('hide') || a.closest('.grp.hide')) { ind.style.opacity = 0; return }
+  ind.style.opacity = 1
+  ind.style.transform = `translateY(${a.offsetTop}px)`
+  ind.style.height = `${a.offsetHeight}px`
+}
+function setCurrent(sec) {
+  if (sec === current) return
+  current = sec
+  links.forEach((a) => a.classList.toggle('on', a === links.get(sec.id)))
+  placeIndicator()
+  const a = links.get(sec.id)
+  if (a && !side.classList.contains('open')) {
+    const r = a.getBoundingClientRect()
+    const sr = side.getBoundingClientRect()
+    if (r.top < sr.top + 40 || r.bottom > sr.bottom - 40) side.scrollTo({ top: a.offsetTop - side.clientHeight / 2, behavior: 'smooth' })
+  }
+  crumb.classList.add('swap')
+  setTimeout(() => {
+    $('.crumb-group').textContent = sec.dataset.group
+    $('.crumb-page').textContent = sec.dataset.title
+    crumb.classList.remove('swap')
+  }, 180)
+  const i = sections.indexOf(sec)
+  const prev = sections[i - 1]
+  const next = sections[i + 1]
+  pagerPrev.classList.toggle('hide', !prev)
+  pagerNext.classList.toggle('hide', !next)
+  if (prev) { pagerPrev.href = `#${prev.id}`; $('b', pagerPrev).textContent = prev.dataset.title }
+  if (next) { pagerNext.href = `#${next.id}`; $('b', pagerNext).textContent = next.dataset.title }
+}
+function spy() {
+  const y = scrollY + topH() + innerHeight * 0.3
+  let s = sections[0]
+  for (const sec of sections) if (sec.offsetTop <= y) s = sec
+  if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4) s = sections[sections.length - 1]
+  setCurrent(s)
+  const max = document.documentElement.scrollHeight - innerHeight
+  progress.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`
+}
+let spyQueued = false
+addEventListener('scroll', () => {
+  if (spyQueued) return
+  spyQueued = true
+  requestAnimationFrame(() => { spyQueued = false; spy() })
+}, { passive: true })
+addEventListener('resize', () => { placeIndicator(); spy() })
+spy()
+
+/* ───────────────────────── search */
+const search = $('.search input')
+const texts = new Map(sections.map((s) => [s.id, s.textContent.toLowerCase()]))
+function filter() {
+  const q = search.value.trim().toLowerCase()
+  let any = false
+  $$('.grp').forEach((g) => {
+    let shown = 0
+    $$('a', g).forEach((a) => {
+      const id = a.getAttribute('href').slice(1)
+      const hit = !q || a.textContent.toLowerCase().includes(q) || (texts.get(id) || '').includes(q)
+      a.classList.toggle('hide', !hit)
+      if (hit) shown++
+    })
+    g.classList.toggle('hide', shown === 0)
+    if (shown) any = true
+  })
+  $('.side-empty').hidden = any
+  placeIndicator()
+}
+search.addEventListener('input', () => {
+  filter()
+  if (narrow() && search.value) openMenu()
+})
+search.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const a = $$('.grp a').find((x) => !x.classList.contains('hide'))
+    if (a) { a.click(); search.blur() }
+  } else if (e.key === 'Escape') {
+    search.value = ''
+    filter()
+    search.blur()
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); search.focus() }
+  if (e.key === 'Escape') closeMenu()
+})
+
+/* ───────────────────────── word reveals, generic reveals, counters */
 function splitWords(el) {
   const walk = (node) => {
-    ;[...node.childNodes].forEach((child) => {
-      if (child.nodeType === 3) {
+    ;[...node.childNodes].forEach((n) => {
+      if (n.nodeType === 3) {
         const frag = document.createDocumentFragment()
-        child.textContent.split(/(\s+)/).forEach((part) => {
+        n.textContent.split(/(\s+)/).forEach((part) => {
           if (!part) return
-          if (/^\s+$/.test(part)) return frag.append(' ')
+          if (/^\s+$/.test(part)) { frag.append(document.createTextNode(part)); return }
           const w = document.createElement('span')
-          w.className = 'w'
+          w.className = 'wd'
           const inner = document.createElement('span')
           inner.textContent = part
           w.append(inner)
           frag.append(w)
         })
-        child.replaceWith(frag)
-      } else if (child.nodeType === 1 && child.tagName !== 'BR') walk(child)
+        n.replaceWith(frag)
+      } else if (n.nodeType === 1) walk(n)
     })
   }
   walk(el)
-  return $$('.w > span', el)
+  return $$('.wd > span', el)
 }
 
-// Hand-drawn underline under .squiggle words.
-function squiggle(el) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 200 12')
-  svg.setAttribute('preserveAspectRatio', 'none')
-  svg.setAttribute('aria-hidden', 'true')
-  svg.innerHTML = '<path d="M2 8 C 40 2, 70 11, 110 6 S 170 3, 198 7"/>'
-  el.append(svg)
-  const p = svg.querySelector('path')
-  const len = p.getTotalLength()
-  gsap.set(p, { strokeDasharray: len, strokeDashoffset: reduced ? 0 : len })
-  return p
+if (!reduce) {
+  $$('.doc h1, .doc h2').forEach((h) => {
+    const words = splitWords(h)
+    gsap.from(words, {
+      yPercent: 115, duration: 1, ease: 'power4.out', stagger: 0.05,
+      scrollTrigger: { trigger: h, start: 'top 88%', once: true },
+    })
+  })
+
+  const R = [
+    '.sec > p', '.sec > h3', '.sec > .callout', '.mini', '.four li', '.sig', '.tbl', '.ep', '.g', '.rail', '.lim',
+    '.ind-c', '.bs', '.scr', '.rc-col', '.checks li', '.cmp-r', '.cmp-h', '.faq details', '.term', '.sec > pre.code',
+    '.stat-row', '.hero-fig', '.twice', '.arch', '.seq-wrap', '.meter', '.chart', '.sweep', '.stack-chart', '.tree',
+    '.tt-wrap', '.scen', '.abl', '.nexts li', '.cta-mark', '.pager',
+  ].join(',')
+  const els = $$(R)
+  els.forEach((e) => e.setAttribute('data-reveal', ''))
+  ScrollTrigger.batch(els, {
+    start: 'top 92%',
+    once: true,
+    onEnter: (batch) => gsap.to(batch, {
+      opacity: 1, y: 0, duration: 0.8, ease: 'power3.out', stagger: 0.06, overwrite: true,
+      onComplete() { batch.forEach((b) => { b.removeAttribute('data-reveal'); gsap.set(b, { clearProps: 'opacity,transform' }) }) },
+    }),
+  })
 }
 
-const splits = new Map()
-$$('[data-split]').forEach((el) => splits.set(el, splitWords(el)))
-const squiggles = $$('.squiggle').map((el) => [el, squiggle(el)])
-
-/* ───────────────────────── nav */
-const nav = $('.nav')
-ScrollTrigger.create({ start: 40, onUpdate: (s) => nav.classList.toggle('scrolled', s.scroll() > 40) })
-
-const burger = $('.nav-burger')
-const sheet = $('.nav-sheet')
-function closeSheet() {
-  if (sheet.hidden) return
-  burger.setAttribute('aria-expanded', 'false')
-  gsap.to(sheet, { autoAlpha: 0, y: -8, duration: 0.25, onComplete: () => (sheet.hidden = true) })
+function countUp(el, delay = 0) {
+  const to = parseFloat(el.dataset.count)
+  const dec = parseInt(el.dataset.dec || '0', 10)
+  const fmt = (v) => v.toFixed(dec)
+  if (reduce || to === 0) { el.textContent = fmt(to); return }
+  const o = { v: 0 }
+  gsap.to(o, { v: to, duration: 1.6, delay, ease: 'power3.out', onUpdate: () => { el.textContent = fmt(o.v) } })
 }
-burger.addEventListener('click', () => {
-  if (!sheet.hidden) return closeSheet()
-  sheet.hidden = false
-  burger.setAttribute('aria-expanded', 'true')
-  gsap.fromTo(sheet, { autoAlpha: 0, y: -8 }, { autoAlpha: 1, y: 0, duration: 0.35, ease: 'power3.out' })
+$$('[data-count]').forEach((el, i) => {
+  ScrollTrigger.create({ trigger: el, start: 'top 92%', once: true, onEnter: () => countUp(el, (i % 4) * 0.08) })
 })
 
-// Sliding pill follows the section you're in.
-const tabs = $$('.tab')
-const pill = $('.tab-pill')
-function movePill(tab) {
-  if (!tab) return (pill.style.opacity = 0)
-  pill.style.opacity = 1
-  pill.style.width = `${tab.offsetWidth}px`
-  pill.style.transform = `translateX(${tab.offsetLeft}px)`
-  tabs.forEach((t) => t.classList.toggle('is-on', t === tab))
-}
-// Created last, so their positions account for the pinned sections above them.
-function navSpy() {
-  tabs.forEach((tab) => {
-    const sec = $(tab.getAttribute('href'))
-    ScrollTrigger.create({
-      trigger: sec, start: 'top 45%', end: 'bottom 45%',
-      onToggle: (s) => s.isActive && movePill(tab),
-    })
-  })
-  ScrollTrigger.create({ trigger: '.hero', start: 'top top', end: 'bottom 45%', onToggle: (s) => s.isActive && movePill(null) })
-}
+/* ───────────────────────── hero pipeline */
+;(function hero() {
+  const svg = $('.pipe')
+  const laneA = $('#lane-a')
+  const laneB = $('#lane-b')
+  const tokA = $('.tok-a')
+  const tokB = $('.tok-b')
+  const node = (cls) => $(`.pnode.${cls}`, svg)
+  const flash = (el) => { el.classList.remove('flash'); void el.getBoundingClientRect(); el.classList.add('flash') }
+  // progress along lane b where x reaches a given value on the way right
+  const L = laneB.getTotalLength()
+  const at = (x) => {
+    for (let d = 0; d <= L; d += 2) if (laneB.getPointAtLength(d).x >= x && d > 60) return d / L
+    return 1
+  }
+  const pHold = at(450)
+  const pAi = at(590)
+  const pCheck = at(760)
+  const seg = (path, start, end) => ({ motionPath: { path, start, end }, ease: 'none' })
 
-/* ───────────────────────── hero */
-function heroIntro() {
-  const words = splits.get($('.hero-title'))
-  const tl = gsap.timeline({ defaults: { ease: 'expo.out' } })
-  tl.from('.nav', { y: -30, autoAlpha: 0, duration: 1 })
-    .from('.hero .eyebrow', { y: 20, autoAlpha: 0, duration: 0.9 }, 0.1)
-    .from(words, { yPercent: 110, duration: 1.3, stagger: 0.07 }, 0.15)
-    .from('.hero [data-hero]:not(.eyebrow)', { y: 24, autoAlpha: 0, duration: 1, stagger: 0.1 }, 0.55)
-    .from('.gate-pill', { scale: 0.4, autoAlpha: 0, duration: 1.1, ease: 'back.out(1.8)' }, 0.7)
-    .from('.flow-svg', { autoAlpha: 0, duration: 1.4, ease: 'power2.out' }, 0.8)
-}
-
-function flowText() {
-  const messy = 'Invoice No INV-20931 · Buyer: Kiran Stores · Account No ACM-0042 · Net Amount 10,576.00 · GST 1,904.00 · Amount Due 12,480.00 · Pay By 14 Oct 2026 · Reference No REF-88213 · '
-  const clean = 'invoice_number = INV-20931 ✓   customer_id = ACM-0042 ✓   subtotal + tax = total ✓   invoice_date ≤ due_date ✓   '
-  const lanes = [
-    { tp: $('#tp-in'), path: $('#p-in'), unit: messy, speed: 55 },
-    { tp: $('#tp-out'), path: $('#p-out'), unit: clean, speed: 70 },
-  ].map((lane) => {
-    const plen = lane.path.getTotalLength()
-    lane.tp.textContent = lane.unit
-    const ulen = lane.tp.getComputedTextLength() || 800
-    lane.tp.textContent = lane.unit.repeat(Math.ceil(plen / ulen) + 2)
-    return { ...lane, ulen, off: -ulen }
-  })
-  if (reduced) return lanes.forEach((l) => l.tp.setAttribute('startOffset', -l.ulen / 2))
-  let visible = true
-  ScrollTrigger.create({ trigger: '.hero', start: 'top top', end: 'bottom top', onToggle: (s) => (visible = s.isActive) })
-  gsap.ticker.add((_, dt) => {
-    if (!visible) return
-    lanes.forEach((l) => {
-      l.off += (l.speed * dt) / 1000
-      if (l.off >= 0) l.off -= l.ulen
-      l.tp.setAttribute('startOffset', l.off.toFixed(2))
-    })
-  })
-}
-
-/* ───────────────────────── generic reveals */
-function reveals() {
-  if (reduced) {
-    $$('[data-count]').forEach((el) => (el.textContent = (+el.dataset.count).toFixed(+el.dataset.dec || 0)))
-    $('.weights').classList.add('in')
-    $$('.cmp').forEach((c) => c.classList.add('in'))
+  if (reduce) {
+    gsap.set(tokA, { x: 610, y: 80 })
+    gsap.set(tokB, { x: 450, y: 190 })
     return
   }
-  ScrollTrigger.batch('[data-reveal]', {
-    start: 'top 88%',
-    once: true,
-    onEnter: (els) => gsap.to(els, { opacity: 1, y: 0, duration: 1.1, ease: 'expo.out', stagger: 0.08, onComplete: () => els.forEach((e) => e.classList.add('in')) }),
-  })
-  splits.forEach((words, el) => {
-    if (el.classList.contains('hero-title')) return
-    gsap.from(words, {
-      yPercent: 110, duration: 1.2, ease: 'expo.out', stagger: 0.05,
-      scrollTrigger: { trigger: el, start: 'top 85%', once: true },
-    })
-  })
-  squiggles.forEach(([el, p]) =>
-    gsap.to(p, { strokeDashoffset: 0, duration: 1.1, ease: 'power2.inOut', delay: 0.5, scrollTrigger: { trigger: el, start: 'top 85%', once: true } }),
-  )
-  $$('[data-count]').forEach((el) => {
-    const to = parseFloat(el.dataset.count)
-    const dec = +el.dataset.dec || 0
-    const o = { v: 0 }
-    ScrollTrigger.create({
-      trigger: el, start: 'top 90%', once: true,
-      onEnter: () => gsap.to(o, { v: to, duration: 1.8, ease: 'power3.out', onUpdate: () => (el.textContent = o.v.toFixed(dec)) }),
-    })
-  })
-  ScrollTrigger.create({ trigger: '.weights', start: 'top 85%', once: true, onEnter: () => $('.weights').classList.add('in') })
-}
+  const a = gsap.timeline({ repeat: -1, paused: true })
+    .set(tokA, { opacity: 1 })
+    .to(tokA, { ...seg(laneA, 0, 0.33), duration: 1.2 })
+    .call(() => flash(node('gate')))
+    .to(tokA, { ...seg(laneA, 0.33, 1), duration: 2.2 })
+    .call(() => flash(node('out')))
+    .to(tokA, { opacity: 0, duration: 0.3 })
+    .to({}, { duration: 1.6 })
 
-/* ───────────────────────── dark band */
-function band() {
-  const track = $('.marquee-track')
-  track.innerHTML += track.innerHTML
-  if (reduced) return
-  gsap.to(track, { xPercent: -50, duration: 28, ease: 'none', repeat: -1 })
-  gsap.fromTo('.band-inner', { scaleX: 0.94 }, { scaleX: 1, ease: 'none', scrollTrigger: { trigger: '.band', start: 'top bottom', end: 'top 30%', scrub: true } })
-}
-
-/* ───────────────────────── problem story (pinned) */
-function story() {
-  const steps = $$('.story-step')
-  const total = $('.row-total')
-  const due = $('.row-due')
-  const val = $('.rt-val')
-  gsap.set(due, { height: 0, paddingTop: 0, paddingBottom: 0, opacity: 0, borderBottomWidth: 0 })
-  gsap.set('.read-tag', { autoAlpha: 1, y: 0 })
-
-  let step = -1
-  const setStep = (i) => {
-    if (i === step) return
-    step = i
-    steps.forEach((s, j) => s.classList.toggle('is-active', j === i))
-    total.classList.toggle('lit', i === 0 || i === 2)
-    total.classList.toggle('bad', i === 3)
-    val.textContent = i >= 2 ? '10,576.00' : '12,480.00'
-  }
-  setStep(0)
-
-  const tl = gsap.timeline({ defaults: { ease: 'power2.inOut' } })
-  tl.to({}, { duration: 1 })
-    .to('.read-tag', { autoAlpha: 0, y: 10, duration: 0.3 }, 'redesign')
-    .to(due, { height: 'auto', paddingTop: 11, paddingBottom: 11, opacity: 1, borderBottomWidth: 1, duration: 0.6 }, 'redesign')
-    .to('.v-old', { autoAlpha: 0, y: -12, duration: 0.4 }, 'redesign+=0.2')
-    .fromTo('.v-new', { autoAlpha: 0, y: 12 }, { autoAlpha: 1, y: 0, duration: 0.4 }, 'redesign+=0.3')
-    .to({}, { duration: 0.6 })
-    .to('.read-tag', { autoAlpha: 1, y: 0, duration: 0.35 }, 'read')
+  const b = gsap.timeline({ repeat: -1, paused: true, delay: 1.8 })
+    .call(() => tokB.classList.remove('fixed'))
+    .set(tokB, { opacity: 1 })
+    .to(tokB, { ...seg(laneB, 0, pHold), duration: 1.8 })
+    .call(() => flash(node('hold')))
     .to({}, { duration: 0.9 })
-    .fromTo('.rule-tag', { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.35 }, 'hold')
-    .fromTo('.stamp', { autoAlpha: 0, scale: 2.2, rotate: -24 }, { autoAlpha: 1, scale: 1, rotate: -12, duration: 0.35, ease: 'back.out(2)' }, 'hold+=0.2')
-    .to('.invoice', { rotate: 1.5, duration: 0.4 }, 'hold')
+    .to(tokB, { ...seg(laneB, pHold, pAi), duration: 0.8 })
+    .call(() => { flash(node('ai')); tokB.classList.add('fixed') })
+    .to({}, { duration: 0.9 })
+    .to(tokB, { ...seg(laneB, pAi, pCheck), duration: 1 })
+    .call(() => flash(node('check')))
+    .to(tokB, { ...seg(laneB, pCheck, 1), duration: 0.7 })
+    .call(() => flash(node('out')))
+    .to(tokB, { opacity: 0, duration: 0.3 })
     .to({}, { duration: 0.8 })
 
-  const marks = [0, tl.labels.redesign, tl.labels.read, tl.labels.hold].map((t) => t / tl.duration())
+  gsap.set([tokA, tokB], { opacity: 0 })
   ScrollTrigger.create({
-    trigger: '.story', start: 'center center', end: '+=2200', pin: true, scrub: 0.6, animation: tl,
-    onUpdate: (s) => setStep(marks.filter((m) => s.progress >= m - 0.02).length - 1),
+    trigger: svg, start: 'top bottom', end: 'bottom top',
+    onToggle: (st) => [a, b].forEach((t) => (st.isActive ? t.play() : t.pause())),
   })
+})()
+
+/* ───────────────────────── scrollies */
+const figures = {}
+
+figures.problem = (fig, state, i) => {
+  ;['new', 'read', 'check', 'held'].forEach((s, k) => fig.classList.toggle(`at-${s}`, i >= k + 1))
 }
 
-/* ───────────────────────── four steps */
-function sceneTimelines() {
-  const s = $$('.scene')
-  return [
-    gsap.timeline({ paused: true })
-      .fromTo($$('.paper', s[0]), { rotate: 0, x: 0, y: 30, autoAlpha: 0 }, { autoAlpha: 1, y: 0, rotate: (i) => (i - 2) * 7, x: (i) => (i - 2) * 16, duration: 0.9, ease: 'expo.out', stagger: 0.06 })
-      .fromTo($$('.chip', s[0]), { scale: 0.6, autoAlpha: 0, y: 14 }, { scale: 1, autoAlpha: 1, y: 0, duration: 0.7, ease: 'back.out(2)', stagger: 0.18 }, 0.5),
-    gsap.timeline({ paused: true })
-      .fromTo($$('.mrow', s[1]), { '--p': 0 }, { '--p': (i, el) => el.querySelector('i').style.getPropertyValue('--w'), duration: 0.8, ease: 'power3.out', stagger: 0.09 })
-      .fromTo($('.gauge-fill', s[1]), { scaleX: 0 }, { scaleX: 0.78, duration: 1.2, ease: 'power2.inOut' }, 0.5)
-      .fromTo($('.gauge-read b', s[1]), { autoAlpha: 0, x: -10 }, { autoAlpha: 1, x: 0, duration: 0.5 }, 1.4),
-    gsap.timeline({ paused: true })
-      .fromTo($('.doc-mini', s[2]), { y: -160, rotate: -10 }, { y: 0, rotate: 0, duration: 0.9, ease: 'bounce.out' })
-      .fromTo($$('.cage span', s[2]), { scaleY: 0 }, { scaleY: 1, duration: 0.5, ease: 'power3.out', stagger: 0.06 }, 0.6)
-      .fromTo($('.lock', s[2]), { scale: 0 }, { scale: 1, duration: 0.6, ease: 'back.out(3)' }, 1)
-      .fromTo($('.pipe', s[2]), { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4 }, 1.1)
-      .fromTo($('.pipe-bar i', s[2]), { scale: 0 }, { scale: 1, duration: 0.5, ease: 'back.out(3)' }, 1.3),
-    (() => {
-      const paths = $$('.links path', s[3])
-      paths.forEach((p) => gsap.set(p, { strokeDasharray: p.getTotalLength(), strokeDashoffset: p.getTotalLength() }))
-      return gsap.timeline({ paused: true })
-        .fromTo($$('.col-f span', s[3]), { x: -20, autoAlpha: 0 }, { x: 0, autoAlpha: 1, stagger: 0.08, duration: 0.5 })
-        .fromTo($$('.col-l span', s[3]), { x: 20, autoAlpha: 0 }, { x: 0, autoAlpha: 1, stagger: 0.08, duration: 0.5 }, 0.1)
-        .to(paths, { strokeDashoffset: 0, duration: 0.7, stagger: 0.15, ease: 'power2.inOut' }, 0.5)
-        .fromTo($$('.checks li', s[3]), { y: 12, autoAlpha: 0 }, { y: 0, autoAlpha: 1, stagger: 0.35, duration: 0.5, ease: 'back.out(2)' }, 1.1)
-    })(),
-  ]
+figures.ladder = (fig, state, i) => {
+  $$('.rung', fig).forEach((r, k) => r.classList.toggle('on', k <= i))
 }
 
-function fourSteps() {
-  const scenes = $$('.scene')
-  const copies = $$('.copy')
-  const items = $$('.steps-nav li')
-  const tls = sceneTimelines()
-  let cur = -1
-  const show = (i) => {
-    if (i === cur) return
-    const prev = cur
-    cur = i
-    items.forEach((li, j) => li.classList.toggle('is-active', j === i))
-    const bar = items[i].parentElement
-    if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: items[i].offsetLeft - 16, behavior: 'smooth' })
-    ;[scenes, copies].forEach((group) => {
-      if (prev >= 0) gsap.to(group[prev], { autoAlpha: 0, y: -16, duration: 0.35, ease: 'power2.in', onComplete: () => group[prev].classList.remove('is-active') })
-      group[i].classList.add('is-active')
-      gsap.fromTo(group[i], { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.6, delay: prev >= 0 ? 0.2 : 0, ease: 'expo.out' })
-    })
-    tls[i].restart(true)
+;(function learnSetup() {
+  const grid = $('.docs-grid')
+  if (!grid) return
+  const n = 90
+  const order = [...Array(n).keys()].sort(() => Math.random() - 0.5)
+  const cal = new Set(order.slice(0, Math.round(n * 0.3)))
+  for (let k = 0; k < n; k++) {
+    const i = document.createElement('i')
+    i.dataset.k = cal.has(k) ? 'b' : 'a'
+    i.style.transitionDelay = `${(Math.random() * 0.9).toFixed(2)}s`
+    grid.append(i)
   }
-  scenes.forEach((s) => gsap.set(s, { autoAlpha: 0 }))
-  copies.forEach((c) => gsap.set(c, { autoAlpha: 0 }))
+  // histogram of clean calibration scores
+  const svg = $('.hist')
+  const x0 = 34, x1 = 300, yb = 146, yt = 24
+  const X = (v) => x0 + (v / 0.08) * (x1 - x0)
+  const heights = [62, 34, 18, 9, 4, 2]
+  svgEl('line', { class: 'axis', x1: x0, x2: x1, y1: yb, y2: yb }, svg)
+  ;[0, 0.02, 0.04, 0.06, 0.08].forEach((v) => {
+    const t = svgEl('text', { x: X(v), y: yb + 16, 'text-anchor': 'middle' }, svg)
+    t.textContent = v === 0 ? '0' : v.toFixed(2)
+  })
+  heights.forEach((h, k) => {
+    const bw = X(0.004) - X(0) - 2
+    const r = svgEl('rect', { class: 'bar', x: X(k * 0.004) + 1, y: yb - h * 1.7, width: bw, height: h * 1.7, rx: 2 }, svg)
+    svgEl('title', {}, r).textContent = `${h} clean docs scored ${(k * 0.004).toFixed(3)}–${((k + 1) * 0.004).toFixed(3)}`
+  })
+  svgEl('line', { class: 'p995', x1: X(0.02), x2: X(0.02), y1: yt + 12, y2: yb }, svg)
+  svgEl('line', { class: 'thr', x1: X(0.04), x2: X(0.04), y1: yt, y2: yb }, svg)
+  const p = svgEl('text', { class: 'p-t', x: X(0.02) + 5, y: yt + 22 }, svg); p.textContent = 'p99.5'
+  const t = svgEl('text', { class: 'thr-t', x: X(0.04) + 5, y: yt + 8 }, svg); t.textContent = 'threshold 0.040'
+  const lab = svgEl('text', { x: (X(0.02) + X(0.04)) / 2, y: yb - 8, 'text-anchor': 'middle' }, svg); lab.textContent = '+0.02'
+  const cap = svgEl('text', { x: x0, y: 14 }, svg); cap.textContent = 'held-back clean documents, by drift score'
+})()
 
-  const mm = gsap.matchMedia()
-  mm.add('(min-width: 1081px)', () => {
-    const st = ScrollTrigger.create({
-      trigger: '.steps', start: 'center center', end: '+=2600', pin: true,
-      onUpdate: (s) => show(Math.min(3, Math.floor(s.progress * 4))),
-      onEnter: () => show(0),
+figures.learn = (fig, state) => {
+  $$('.lp', fig).forEach((p) => p.classList.toggle('on', p.classList.contains(`lp-${state}`)))
+  const cells = $$('.docs-grid i', fig)
+  cells.forEach((c) => { c.className = state === 'split' ? c.dataset.k : '' })
+  const rules = $('.lp-rules', fig)
+  const tallies = $$('.tally b', rules)
+  gsap.killTweensOf(tallies)
+  rules.classList.remove('done')
+  if (state === 'rules') {
+    tallies.forEach((b) => {
+      const to = +b.dataset.to
+      const o = { v: 0 }
+      gsap.to(o, {
+        v: to, duration: reduce ? 0 : 1.1, ease: 'power2.out',
+        onUpdate: () => { b.textContent = Math.round(o.v) },
+        onComplete: () => { b.textContent = to; rules.classList.add('done') },
+      })
     })
-    items.forEach((li, i) => (li.onclick = () => scrollTo(st.start + (st.end - st.start) * ((i + 0.5) / 4), 0)))
-    show(0)
-  })
-  mm.add('(max-width: 1080px)', () => {
-    let timer = null
-    const next = () => show((cur + 1) % 4)
-    const start = () => { stop(); timer = setInterval(next, 5200) }
-    const stop = () => clearInterval(timer)
-    items.forEach((li, i) => (li.onclick = () => { show(i); start() }))
-    ScrollTrigger.create({ trigger: '.steps', start: 'top 70%', end: 'bottom 20%', onToggle: (s) => (s.isActive ? (cur < 0 && show(0), start()) : stop()) })
-    show(0)
-    return stop
-  })
+  } else tallies.forEach((b) => { b.textContent = 0 })
+  const bars = $$('.hist .bar', fig)
+  const thr = $('.hist .thr', fig)
+  gsap.killTweensOf([bars, thr])
+  if (state === 'thr' && !reduce) {
+    gsap.fromTo(bars, { scaleY: 0 }, { scaleY: 1, duration: 0.7, ease: 'power3.out', stagger: 0.07 })
+    gsap.fromTo(thr, { opacity: 0, y: -12 }, { opacity: 1, y: 0, duration: 0.5, delay: 0.6 })
+  }
 }
 
-/* ───────────────────────── signals list */
-function signals() {
-  $$('.sig').forEach((el) =>
-    ScrollTrigger.create({ trigger: el, start: 'top 72%', end: 'bottom 28%', toggleClass: 'is-lit' }),
-  )
+// gate state machine
+;(function gateSetup() {
+  const svg = $('.sm')
+  if (!svg) return
+  const tok = $('.gtok', svg)
+  tok.setAttribute('cx', 0); tok.setAttribute('cy', 0)
+  gsap.set(tok, { x: 220, y: 70, opacity: 0 })
+  const lit = {
+    in: ['s-in'],
+    pass: ['s-in', 'e-pass', 's-pass', 'e-deliv', 's-down'],
+    hold: ['s-in', 'e-hold', 's-hold'],
+    block: ['s-hold', 'e-block'],
+    batch: ['s-hold'],
+    out: ['s-hold', 'e-rel', 's-rel', 'e-out', 's-down', 'e-rej', 's-rej'],
+  }
+  const E = (c) => $(`.${c}`, svg)
+  let tl = null
+  figures.gate = (fig, state) => {
+    $$('.s, .e', svg).forEach((el) => el.classList.remove('lit'))
+    ;(lit[state] || []).forEach((c) => E(c).classList.add('lit'))
+    svg.setAttribute('class', `sm st-${state}`)
+    tl?.kill()
+    if (reduce) return
+    const path = (p, d) => ({ motionPath: { path: E(p) }, duration: d, ease: 'power1.inOut' })
+    tl = gsap.timeline()
+    if (state === 'in') tl.set(tok, { x: 220, y: 70, opacity: 1, scale: 1 }).to(tok, { scale: 1.3, yoyo: true, repeat: -1, duration: 0.6 })
+    if (state === 'pass') tl.set(tok, { opacity: 1, scale: 1 }).to(tok, path('e-pass', 0.9)).to(tok, path('e-deliv', 0.7)).to(tok, { opacity: 0, duration: 0.3 })
+    if (state === 'hold') tl.set(tok, { opacity: 1, scale: 1 }).to(tok, path('e-hold', 0.9)).to(tok, { opacity: 0, duration: 0.3 })
+    if (state === 'block') {
+      tl.set(tok, { x: 250, y: 196, opacity: 1, scale: 1 })
+        .to(tok, { x: 222, duration: 0.5, ease: 'power2.in' })
+        .to(tok, { x: 262, duration: 0.6, ease: 'back.out(3)' })
+        .to(tok, { opacity: 0, duration: 0.3 })
+        .fromTo($('.boom', svg), { scale: 0.6, transformOrigin: '50% 50%' }, { scale: 1, duration: 0.5, ease: 'back.out(3)' }, 0.45)
+    }
+    if (state === 'batch') tl.set(tok, { opacity: 0 }).fromTo($$('.batch rect', svg), { y: -18, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.12, duration: 0.5, ease: 'back.out(2)' })
+    if (state === 'out') tl.set(tok, { opacity: 1, scale: 1 }).to(tok, path('e-rel', 0.9)).to(tok, path('e-out', 0.5)).to(tok, { opacity: 0, duration: 0.3 })
+  }
+})()
+
+// remap loop
+;(function loopSetup() {
+  const svg = $('.loop')
+  if (!svg) return
+  const tok = $('.ltok', svg)
+  tok.setAttribute('cx', 0); tok.setAttribute('cy', 0)
+  gsap.set(tok, { x: 220, y: 60, opacity: 0 })
+  const lit = {
+    ctx: ['n-ctx'],
+    propose: ['n-ctx', 'le-1', 'n-propose'],
+    validate: ['n-propose', 'le-2', 'n-validate'],
+    retry: ['n-propose', 'n-validate', 'le-retry'],
+    human: ['n-validate', 'le-3', 'n-human'],
+    once: ['n-human', 'le-4', 'n-once'],
+  }
+  const E = (c) => $(`.${c}`, svg)
+  let tl = null
+  figures.loop = (fig, state) => {
+    $$('.n, .le', svg).forEach((el) => el.classList.remove('lit'))
+    ;(lit[state] || []).forEach((c) => E(c).classList.add('lit'))
+    svg.setAttribute('class', `loop st-${state}`)
+    tl?.kill()
+    if (reduce) return
+    const path = (p, d) => ({ motionPath: { path: E(p) }, duration: d, ease: 'power1.inOut' })
+    tl = gsap.timeline()
+    const edge = { propose: 'le-1', validate: 'le-2', human: 'le-3', once: 'le-4' }[state]
+    if (edge) tl.set(tok, { opacity: 1 }).to(tok, path(edge, 0.8)).to(tok, { opacity: 0, duration: 0.3 })
+    if (state === 'ctx') tl.set(tok, { x: 220, y: 60, opacity: 1 }).to(tok, { scale: 1.3, yoyo: true, repeat: -1, duration: 0.6 })
+    if (state === 'retry') tl.set(tok, { opacity: 1 }).to(tok, { ...path('le-retry', 1.2), repeat: -1, repeatDelay: 0.3 })
+  }
+})()
+
+$$('.scrolly').forEach((sc) => {
+  const fig = $('.figure', sc)
+  const type = sc.dataset.fig
+  const steps = $$('.step', sc)
+  let active = -1
+  const activate = (i) => {
+    if (i === active) return
+    active = i
+    steps.forEach((s, k) => s.classList.toggle('on', k === i))
+    figures[type]?.(fig, steps[i].dataset.state, i)
+  }
+  activate(0)
+  steps.forEach((s, i) => {
+    ScrollTrigger.create({
+      trigger: s, start: () => `top ${LINE()}`, end: () => `bottom ${LINE()}`,
+      onEnter: () => activate(i), onEnterBack: () => activate(i),
+    })
+  })
+})
+
+/* ───────────────────────── code: highlight, number, walk */
+const PY = /(#[^\n]*)|(f?"(?:[^"\\\n]|\\.)*"|f?'(?:[^'\\\n]|\\.)*')|\b(def|return|for|in|if|else|elif|not|and|or|None|True|False|import|from|class|continue|raise|is|lambda|with|as)\b|\b([A-Z][A-Z0-9_]{2,})\b|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)(?=\()/g
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+function highlight(src) {
+  let out = ''
+  let last = 0
+  src.replace(PY, (m, c, s, k, b, n, f, idx) => {
+    out += esc(src.slice(last, idx))
+    const cls = c ? 'c' : s ? 's' : k ? 'k' : b ? 'b' : n ? 'n' : 'f'
+    out += `<span class="tk-${cls}">${esc(m)}</span>`
+    last = idx + m.length
+    return m
+  })
+  return out + esc(src.slice(last))
 }
+$$('pre.code').forEach((pre) => {
+  const code = $('code', pre)
+  const html = highlight(code.textContent)
+  code.innerHTML = html.split('\n').map((l, i) => `<span class="ln" data-n="${i + 1}">${l || ' '}</span>`).join('')
+})
+
+$$('.walk').forEach((walk) => {
+  const pre = $('.code', walk)
+  pre.dataset.file = walk.dataset.file
+  pre.classList.add('idle')
+  const lines = $$('.ln', pre)
+  const steps = $$('.step', walk)
+  const show = (i) => {
+    steps.forEach((s, k) => s.classList.toggle('on', k === i))
+    pre.classList.toggle('idle', i < 0)
+    if (i < 0) return
+    const [a, b] = steps[i].dataset.lines.split('-').map(Number)
+    lines.forEach((l, k) => l.classList.toggle('hl', k + 1 >= a && k + 1 <= b))
+    const first = lines[a - 1]
+    const target = first.offsetTop - pre.clientHeight / 3
+    gsap.to(pre, { scrollTop: Math.max(0, target), duration: reduce ? 0 : 0.6, ease: 'power2.out', overwrite: true })
+  }
+  steps.forEach((s, i) => {
+    ScrollTrigger.create({
+      trigger: s, start: () => `top ${LINE()}`, end: () => `bottom ${LINE()}`,
+      onEnter: () => show(i), onEnterBack: () => show(i),
+      onLeaveBack: () => { if (i === 0) show(-1) },
+    })
+  })
+})
+
+/* ───────────────────────── terminal typing */
+;(function terminal() {
+  const lines = $$('.term .tl')
+  if (!lines.length) return
+  const fill = () => lines.forEach((l) => { l.textContent = l.dataset.cmd ?? l.dataset.out; l.classList.remove('pending') })
+  if (reduce) { fill(); return }
+  lines.forEach((l) => l.classList.add('pending'))
+  const caret = document.createElement('span')
+  caret.className = 'caret'
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  async function run() {
+    for (const l of lines) {
+      l.classList.remove('pending')
+      if (l.dataset.cmd != null) {
+        l.textContent = ''
+        l.append(caret)
+        for (const ch of l.dataset.cmd) {
+          caret.before(ch)
+          await sleep(22 + Math.random() * 40)
+        }
+        await sleep(350)
+      } else {
+        l.textContent = l.dataset.out
+        await sleep(160)
+      }
+    }
+    lines[lines.length - 1].append(caret)
+  }
+  ScrollTrigger.create({ trigger: '.term', start: 'top 80%', once: true, onEnter: run })
+})()
+
+/* ───────────────────────── drift meter */
+;(function meter() {
+  const root = $('#meter')
+  if (!root) return
+  const W = { field_set: 0.25, binding: 0.25, relations: 0.25, type: 0.15, pattern: 0.15, order: 0.15, nulls: 0.05 }
+  const THR = 0.04
+  const P = {
+    clean: {
+      v: { field_set: 0.05 },
+      reasons: [['ok', "optional label 'PO Number' is missing (it appears on 75% of invoices)"], ['ok', 'within normal variation, so it passes']],
+    },
+    swap: {
+      v: { field_set: 0.41, binding: 0.67, relations: 0.5 },
+      reasons: [['', "expected label 'Invoice Date' is missing"], ['', "unseen labels 'Billing Date' and 'Pay By'"], ['', "invoice_date was read from 'Pay By', a label it is never bound to"], ['', 'rule broken: invoice_date ≤ due_date']],
+    },
+    reuse: {
+      v: { field_set: 0.12, relations: 0.5 },
+      reasons: [['', "unseen label 'Amount Due'"], ['', 'rule broken: subtotal + tax = total_amount (10,576 + 1,904 ≠ 10,576)'], ['', 'extractor confidence on the wrong total: 0.97']],
+    },
+    section: {
+      v: { field_set: 0.3, binding: 0.33, order: 0.5 },
+      reasons: [['', "section 'Totals' is missing; new section 'Payment Summary'"], ['', "total_amount was read from 'Grand Total', a label it is never bound to"], ['', 'labels appear out of their usual order']],
+    },
+    format: {
+      v: { pattern: 0.67 },
+      reasons: [['', "invoice_date has shape '99 AAA 9999', never seen (usual '9999-99-99')"], ['', 'due_date has a new shape too'], ['ok', 'harmless, but held; a one-click remap clears it']],
+    },
+  }
+  const rows = $('.meter-rows', root)
+  const rowEls = {}
+  Object.entries(W).forEach(([k, w]) => {
+    const r = document.createElement('div')
+    r.className = 'mrow'
+    r.innerHTML = `<span>${k}</span><span class="mb"><i></i></span><span class="mw">×${w.toFixed(2).replace(/^0/, '')}</span><span class="mv">0</span>`
+    rows.append(r)
+    rowEls[k] = r
+  })
+  const val = $('.mt-val', root)
+  const fill = $('.mt-fill', root)
+  const reasons = $('.mt-reasons', root)
+  const shown = { v: 0 }
+  const MAX = 0.5
+  $('.mt-thr', root).style.left = `${(THR / MAX) * 100}%`
+  function set(name) {
+    const p = P[name]
+    let total = 0
+    Object.entries(W).forEach(([k, w]) => {
+      const v = p.v[k] || 0
+      total += v * w
+      const r = rowEls[k]
+      r.classList.toggle('zero', !v)
+      $('.mb i', r).style.transform = `scaleX(${v})`
+      $('.mv', r).textContent = v ? (v * w).toFixed(3).replace(/^0/, '') : '0'
+    })
+    fill.style.transform = `scaleX(${Math.min(1, total / MAX)})`
+    root.classList.toggle('held', total > THR)
+    gsap.to(shown, { v: total, duration: reduce ? 0 : 0.8, ease: 'power3.out', overwrite: true, onUpdate: () => { val.textContent = shown.v.toFixed(3) } })
+    reasons.innerHTML = p.reasons.map(([c, t], i) => `<li class="${c}" style="animation-delay:${i * 0.07}s">${esc(t)}</li>`).join('')
+    $$('.meter-tabs button', root).forEach((b) => {
+      b.classList.toggle('on', b.dataset.preset === name)
+      b.setAttribute('aria-selected', b.dataset.preset === name)
+    })
+  }
+  $$('.meter-tabs button', root).forEach((b) => b.addEventListener('click', () => set(b.dataset.preset)))
+  ScrollTrigger.create({ trigger: root, start: 'top 80%', once: true, onEnter: () => set('clean') })
+})()
 
 /* ───────────────────────── architecture */
-const STATUS = {
-  normal: {
-    docs: 'A normal invoice arrives as text.',
-    reader: 'The existing reader pulls out the values, just like before.',
-    fp: 'We note its labels and what its values look like.',
-    check: 'Compared with the learned baseline: looks like itself.',
-    gate: 'Score is under the line. The gate opens.',
-    down: 'Delivered to accounting. Nobody had to look at it.',
-  },
-  drift: {
-    docs: 'This invoice comes from a redesigned layout.',
-    reader: 'The reader still pulls out values, with high confidence.',
-    fp: 'But its labels and values look different.',
-    check: 'Subtotal + tax no longer equals the total. Score jumps.',
-    gate: 'Over the line. The gate slams shut.',
-    quar: 'Locked in quarantine. It cannot reach accounting.',
-    ai: 'A free local AI suggests which label now holds which value.',
-    human: 'A reviewer approves the suggestion, or edits it.',
-    patch: 'The fix is applied to this one document only.',
-    verify: 'The same learned rules check the fixed values. They add up.',
-    down: 'Released to accounting, with a full audit trail. The fix is discarded.',
-  },
-}
-
-function architecture() {
+;(function arch() {
   const svg = $('.arch-svg')
-  const wires = $$('.wires path:not([stroke-dasharray])', svg)
-  wires.forEach((p) => p.style.setProperty('--len', p.getTotalLength()))
-  gsap.from($$('.node', svg), {
-    autoAlpha: 0, y: 16, duration: 0.7, stagger: 0.05, ease: 'expo.out',
-    scrollTrigger: { trigger: svg, start: 'top 75%', once: true },
-  })
-  gsap.to(wires, {
-    strokeDashoffset: 0, duration: 0.6, stagger: 0.08, ease: 'power2.inOut',
-    scrollTrigger: { trigger: svg, start: 'top 70%', once: true },
-  })
-
-  const dot = $('.dot', svg)
-  const status = $('.arch-status')
-  const nodes = $$('.node', svg).map((g) => {
-    const r = g.querySelector('rect').getBBox()
-    return { g, id: g.dataset.n, x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width / 2, h: r.height / 2 }
-  })
-  const buttons = $$('.arch-toggle .btn')
-  let run = null
-
-  function play(kind) {
-    buttons.forEach((b) => {
-      const on = b.dataset.route === kind
-      b.classList.toggle('is-on', on)
-      b.classList.toggle('btn-lav', on)
-      b.classList.toggle('btn-ghost', !on)
-    })
-    run?.kill()
-    nodes.forEach((n) => n.g.classList.remove('ping'))
-    dot.classList.toggle('normal', kind === 'normal')
-    const seen = new Set()
-    gsap.set(dot, { attr: { cx: 0, cy: 0 } })
-    run = gsap.timeline()
-      .set(dot, { autoAlpha: 1 })
-      .to(dot, {
-        duration: kind === 'normal' ? 4 : 9, ease: 'none',
-        motionPath: { path: `#route-${kind}`, align: `#route-${kind}`, alignOrigin: [0.5, 0.5] },
-        onUpdate() {
-          const m = dot.getCTM()
-          const x = m.e, y = m.f
-          nodes.forEach((n) => {
-            const inside = Math.abs(x - n.x) < n.w && Math.abs(y - n.y) < n.h
-            n.g.classList.toggle('ping', inside)
-            if (inside && !seen.has(n.id) && STATUS[kind][n.id]) {
-              seen.add(n.id)
-              status.textContent = STATUS[kind][n.id]
-              gsap.fromTo(status, { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: 0.4 })
-            }
-          })
-        },
-      })
-      .to(dot, { autoAlpha: 0, duration: 0.4 })
+  if (!svg) return
+  const D = {
+    ui: ['Review console · ui/', 'React + Vite. Shows the quarantine queue, scores and reasons, and is the only place a human approves, edits or rejects a remap.'],
+    api: ['FastAPI · drift/api.py', 'A thin HTTP layer. It validates requests, opens a database session and calls the Pipeline. Gate errors come back as 4xx with the reason.'],
+    pipe: ['Pipeline · drift/gate.py', 'The conductor: learn(), ingest(), ingest_batch(), propose(), decide(). It owns the state machine and the only path to downstream.'],
+    extract: ['extract.py', 'The ordinary template extractor: label, section and position rules with fallback confidences. We protect it and never change it.'],
+    fp: ['fingerprint.py · step 1', 'Turns an extraction into a text-only fingerprint, then learns baselines and value rules (sums, date order) from normal documents.'],
+    score: ['scorer.py · step 2', 'Seven weighted signals become one drift score with reasons. Also calibration and the release checks.'],
+    remap: ['remap.py · step 4', 'Builds the context, limits the output to labels that exist, and runs propose → validate → retry in LangGraph. Runs only on held documents.'],
+    llm: ['Ollama · qwen2.5:7b', 'A free local model. OpenRouter is allowed only for :free models, and the client refuses anything else.'],
+    db: ['SQLite · db.py', 'One file holds everything: baselines, documents, remap proposals, downstream records and the audit log.'],
+    scripts: ['scripts/', 'Experiment and evaluation scripts that regenerate every number in the Results section.'],
+    gate: ['_deliver() · the lock', 'The only function that writes downstream. It raises QuarantineViolation for anything not PASSED or RELEASED.'],
   }
-  buttons.forEach((b) => b.addEventListener('click', () => play(b.dataset.route)))
-  ScrollTrigger.create({ trigger: svg, start: 'top 55%', once: true, onEnter: () => gsap.delayedCall(1.2, () => play('normal')) })
-}
-
-/* ───────────────────────── proof (horizontal) */
-function proof() {
-  const track = $('.cards-track')
-  const dist = () => Math.max(0, track.scrollWidth - innerWidth)
-  gsap.to(track, {
-    x: () => -dist(), ease: 'none',
-    scrollTrigger: { trigger: '.proof-pin', start: 'top top', end: () => `+=${dist()}`, pin: true, scrub: 0.8, invalidateOnRefresh: true },
+  const info = $('.arch-info')
+  const nodes = $$('.an', svg)
+  function pick(k) {
+    nodes.forEach((n) => n.classList.toggle('on', n.dataset.k === k))
+    $('.ai-k', info).textContent = D[k][0]
+    $('.ai-d', info).textContent = D[k][1]
+    info.classList.remove('swap'); void info.offsetWidth; info.classList.add('swap')
+  }
+  nodes.forEach((n) => {
+    n.setAttribute('tabindex', '0')
+    n.setAttribute('role', 'button')
+    n.setAttribute('aria-label', D[n.dataset.k][0])
+    n.addEventListener('mouseenter', () => pick(n.dataset.k))
+    n.addEventListener('click', () => pick(n.dataset.k))
+    n.addEventListener('focus', () => pick(n.dataset.k))
   })
-  gsap.from('.pcard', { y: 80, autoAlpha: 0, duration: 1, stagger: 0.07, ease: 'expo.out', scrollTrigger: { trigger: '.proof', start: 'top 60%', once: true } })
-}
+  pick('pipe')
 
-/* ───────────────────────── faq: smooth open/close */
-function faq() {
-  $$('details').forEach((d) => {
-    const summary = d.querySelector('summary')
-    const body = d.querySelector('p')
-    summary.addEventListener('click', (e) => {
-      e.preventDefault()
-      if (d.open) {
-        gsap.to(body, { height: 0, opacity: 0, duration: 0.4, ease: 'power2.inOut', onComplete: () => { d.open = false; gsap.set(body, { clearProps: 'all' }) } })
-      } else {
-        d.open = true
-        gsap.fromTo(body, { height: 0, opacity: 0 }, { height: 'auto', opacity: 1, duration: 0.5, ease: 'expo.out', clearProps: 'height' })
-      }
+  const wires = $$('.wire', svg)
+  if (reduce) return
+  wires.forEach((w) => {
+    if (w.classList.contains('dash')) return
+    const len = w.getTotalLength()
+    gsap.set(w, { strokeDasharray: len, strokeDashoffset: len })
+  })
+  gsap.set($$('.an', svg), { opacity: 0, scale: 0.9, transformOrigin: '50% 50%' })
+  const pulses = $$('.pulse', svg)
+  gsap.set(pulses, { opacity: 0 })
+  const tl = gsap.timeline({ scrollTrigger: { trigger: svg, start: 'top 75%', once: true } })
+  tl.to($$('.an', svg), { opacity: 1, scale: 1, duration: 0.5, stagger: 0.05, ease: 'back.out(1.8)' })
+    .to(wires.filter((w) => !w.classList.contains('dash')), { strokeDashoffset: 0, duration: 0.7, stagger: 0.06, ease: 'power2.inOut' }, 0.3)
+    .add(() => {
+      const routes = [[0, 1], [3], [9, 6]]
+      pulses.forEach((p, i) => {
+        const r = gsap.timeline({ repeat: -1, delay: i * 0.7, repeatDelay: 0.6 })
+        r.set(p, { opacity: 1 })
+        routes[i].forEach((w) => r.to(p, { motionPath: { path: wires[w], align: wires[w], alignOrigin: [0.5, 0.5] }, duration: 1.1, ease: 'none' }))
+        r.to(p, { opacity: 0, duration: 0.2 })
+      })
     })
-  })
-}
+})()
 
-/* ───────────────────────── cta + footer */
-function outro() {
-  $$('.fl').forEach((el, i) => {
-    gsap.to(el, { y: i % 2 ? 14 : -14, rotate: i % 2 ? 3 : -3, duration: 3 + (i % 3), ease: 'sine.inOut', yoyo: true, repeat: -1 })
-    gsap.fromTo(el, { yPercent: 60 * ((i % 3) + 1) }, { yPercent: -60 * ((i % 3) + 1), ease: 'none', scrollTrigger: { trigger: '.cta-card', start: 'top bottom', end: 'bottom top', scrub: true } })
+/* ───────────────────────── sequence diagram */
+;(function seq() {
+  const svg = $('.seq')
+  if (!svg) return
+  const msgs = $$('.msg', svg)
+  msgs.forEach((m) => {
+    const p = $('path', m)
+    const L = p.getTotalLength()
+    const end = p.getPointAtLength(L)
+    const pre = p.getPointAtLength(Math.max(0, L - 2))
+    const ang = (Math.atan2(end.y - pre.y, end.x - pre.x) * 180) / Math.PI
+    svgEl('path', { class: 'head', d: 'M0 0 L-9 -4.5 L-9 4.5Z', transform: `translate(${end.x} ${end.y}) rotate(${ang})` }, m)
+    m._len = L
   })
-  gsap.from('.next li', { y: 30, autoAlpha: 0, stagger: 0.1, duration: 0.9, ease: 'expo.out', scrollTrigger: { trigger: '.next', start: 'top 90%', once: true } })
-  gsap.fromTo('.cta-card', { scale: 0.94 }, { scale: 1, ease: 'none', scrollTrigger: { trigger: '.cta', start: 'top bottom', end: 'top 35%', scrub: true } })
-  gsap.from('.foot-mark .mark i', { scaleY: 0, transformOrigin: 'bottom', stagger: 0.08, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: '.foot-mark', start: 'top 90%', once: true } })
-  gsap.from('.foot-word', { yPercent: 40, autoAlpha: 0, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: '.foot-mark', start: 'top 90%', once: true } })
+  if (reduce) return
+  const tl = gsap.timeline({ scrollTrigger: { trigger: svg, start: 'top 72%', end: 'bottom 55%', scrub: 0.6 } })
+  msgs.forEach((m, i) => {
+    const p = $('path:not(.head)', m)
+    const dashed = m.classList.contains('back')
+    const parts = [$('.head', m), $('text', m)]
+    gsap.set(parts, { opacity: 0 })
+    if (dashed) {
+      gsap.set(p, { opacity: 0 })
+      tl.to(p, { opacity: 1, duration: 0.5 }, i)
+    } else {
+      gsap.set(p, { strokeDasharray: m._len, strokeDashoffset: m._len })
+      tl.to(p, { strokeDashoffset: 0, duration: 0.6, ease: 'none' }, i)
+    }
+    tl.to(parts, { opacity: 1, duration: 0.3 }, i + 0.45)
+  })
+})()
+
+/* ───────────────────────── grow-on-enter groups */
+$$('.scen, .abl').forEach((g) => $$('i', g).forEach((i, k) => i.style.setProperty('--d', `${k * 0.08}s`)))
+$$('.tree .tf:not(.dir) i').forEach((i, k) => i.style.setProperty('--d', `${k * 0.04}s`))
+$$('.scen, .abl, .tree, .stack-chart').forEach((el) => {
+  ScrollTrigger.create({ trigger: el, start: 'top 82%', once: true, onEnter: () => el.classList.add('in') })
+})
+
+/* ───────────────────────── detection chart */
+;(function detection() {
+  const root = $('#det')
+  if (!root) return
+  const DATA = {
+    template: [
+      ['Documents with a wrong value caught', 'mean of 5 seeds', 42.4, 94.5],
+      ['High-confidence wrong values caught', 'confidence ≥ 0.8', 0, 92.8],
+      ['Normal documents sent to review', 'lower is better', 0, 0],
+    ],
+    regex: [
+      ['Documents with a wrong value caught', 'mean of 5 seeds', 0, 80.7],
+      ['High-confidence wrong values caught', 'every value is "found"', 0, 80.7],
+      ['Normal documents sent to review', 'lower is better', 0, 0],
+    ],
+  }
+  const bars = $('.bars', root)
+  bars.innerHTML = DATA.template.map(([t, s]) => `
+    <div class="bgroup"><p>${t} <em>· ${s}</em></p>
+      <div class="brow cr"><span class="bt"><i></i></span><b>0%</b></div>
+      <div class="brow dq"><span class="bt"><i></i></span><b>0%</b></div>
+    </div>`).join('')
+  const groups = $$('.bgroup', bars)
+  function set(x) {
+    DATA[x].forEach(([t, s, cr, dq], i) => {
+      const g = groups[i]
+      $('p', g).innerHTML = `${t} <em>· ${s}</em>`
+      ;[[cr, '.cr'], [dq, '.dq']].forEach(([v, c]) => {
+        const row = $(c, g)
+        $('i', row).style.width = `${v}%`
+        $('i', row).title = `${v}%`
+        const b = $('b', row)
+        const o = { v: parseFloat(b.textContent) || 0 }
+        gsap.to(o, { v, duration: reduce ? 0 : 0.9, ease: 'power3.out', onUpdate: () => { b.textContent = `${o.v.toFixed(1).replace(/\.0$/, '')}%` } })
+      })
+    })
+    $$('.chart-tabs button', root).forEach((b) => b.classList.toggle('on', b.dataset.x === x))
+  }
+  $$('.chart-tabs button', root).forEach((b) => b.addEventListener('click', () => set(b.dataset.x)))
+  ScrollTrigger.create({ trigger: root, start: 'top 80%', once: true, onEnter: () => { set('template'); root.classList.add('in') } })
+})()
+
+/* ───────────────────────── threshold sweep */
+;(function sweep() {
+  const svg = $('.sweep svg')
+  if (!svg) return
+  const x0 = 56, x1 = 610, y0 = 290, y1 = 24
+  const X = (t) => x0 + ((t - 0.8) / 0.2) * (x1 - x0)
+  const Y = (v) => y0 - (v / 100) * (y0 - y1)
+  const T = [0.8, 0.85, 0.9, 0.95, 0.99]
+  const CR = [42.4, 46.4, 70.6, 71.9, 100]
+  const FP = [0, 0, 0, 0, 100]
+  const clip = svgEl('clipPath', { id: 'sweep-clip' }, svgEl('defs', {}, svg))
+  const clipR = svgEl('rect', { x: 0, y: 0, width: reduce ? 700 : 0, height: 340 }, clip)
+  ;[0, 25, 50, 75, 100].forEach((v) => {
+    svgEl('line', { class: 'gl', x1: x0, x2: x1, y1: Y(v), y2: Y(v) }, svg)
+    const t = svgEl('text', { x: x0 - 10, y: Y(v) + 4, 'text-anchor': 'end' }, svg); t.textContent = `${v}%`
+  })
+  T.forEach((t) => {
+    const l = svgEl('text', { x: X(t), y: y0 + 22, 'text-anchor': 'middle' }, svg); l.textContent = t.toFixed(2)
+  })
+  const xl = svgEl('text', { x: (x0 + x1) / 2, y: y0 + 44, 'text-anchor': 'middle' }, svg); xl.textContent = 'confidence routing threshold'
+  const g = svgEl('g', { 'clip-path': 'url(#sweep-clip)' }, svg)
+  svgEl('rect', { class: 'ceil', x: x0, y: Y(100), width: X(0.95) - x0 + 20, height: Y(72) - Y(100) }, g)
+  const ceilT = svgEl('text', { class: 'ann-t', x: x0 + 10, y: Y(72) - 8 }, g); ceilT.textContent = 'out of reach below 0.99: reused labels read at 0.97'
+  svgEl('line', { class: 'dq', x1: x0, x2: x1, y1: Y(94.5), y2: Y(94.5) }, g)
+  const dqT = svgEl('text', { class: 'dq-t', x: x0 + 10, y: Y(94.5) - 8 }, g); dqT.textContent = 'drift quarantine 94.5%, 0 clean sent'
+  const line = (vals, cls) => svgEl('path', { class: cls, d: vals.map((v, i) => `${i ? 'L' : 'M'}${X(T[i])} ${Y(v)}`).join(' ') }, g)
+  line(FP, 'fp')
+  line(CR, 'cr')
+  const pts = (vals, cls, what) => vals.forEach((v, i) => {
+    const c = svgEl('circle', { class: `pt ${cls}`, cx: X(T[i]), cy: Y(v), r: 5 }, g)
+    svgEl('title', {}, c).textContent = `threshold ${T[i].toFixed(2)}: ${v}% ${what}`
+  })
+  pts(FP, 'fpp', 'of clean docs sent to review')
+  pts(CR, '', 'of wrong-value docs caught')
+  if (!reduce) {
+    ScrollTrigger.create({ trigger: svg, start: 'top 78%', once: true, onEnter: () => gsap.to(clipR, { attr: { width: 700 }, duration: 1.8, ease: 'power2.inOut' }) })
+  }
+})()
+
+/* ───────────────────────── FAQ */
+$$('.faq details').forEach((d) => {
+  const body = $('div', d)
+  const sum = $('summary', d)
+  sum.addEventListener('click', (e) => {
+    e.preventDefault()
+    if (d.open) {
+      d.classList.remove('open')
+      gsap.to(body, { height: 0, duration: reduce ? 0 : 0.4, ease: 'power2.inOut', onComplete: () => { d.open = false; gsap.set(body, { clearProps: 'height' }) } })
+    } else {
+      d.open = true
+      d.classList.add('open')
+      gsap.fromTo(body, { height: 0 }, { height: 'auto', duration: reduce ? 0 : 0.45, ease: 'power3.out', clearProps: 'height' })
+    }
+  })
+})
+
+/* ───────────────────────── twice loop */
+;(function twice() {
+  const svg = $('.twice svg')
+  if (!svg || reduce) return
+  const dot = $('.tw-dot', svg)
+  dot.setAttribute('cx', 0); dot.setAttribute('cy', 0)
+  const a = $('.tw-arc.a', svg)
+  const b = $('.tw-arc.b', svg)
+  const tl = gsap.timeline({ repeat: -1, paused: true })
+  tl.set(a, { opacity: 1 }).set(b, { opacity: 0.25 })
+    .to(dot, { motionPath: { path: a }, duration: 2.4, ease: 'power1.inOut' })
+    .set(a, { opacity: 0.25 }).set(b, { opacity: 1 })
+    .to(dot, { motionPath: { path: b }, duration: 2.4, ease: 'power1.inOut' })
+  ScrollTrigger.create({ trigger: svg, start: 'top bottom', end: 'bottom top', onToggle: (st) => (st.isActive ? tl.play() : tl.pause()) })
+})()
+
+/* ───────────────────────── logo */
+if (!reduce) {
+  gsap.from('.logo-mark .br.l', { x: 4, duration: 0.9, ease: 'power3.out', delay: 0.2 })
+  gsap.from('.logo-mark .br.r', { x: -4, duration: 0.9, ease: 'power3.out', delay: 0.2 })
+  gsap.from('.logo-mark .core', { scale: 0, rotation: -90, transformOrigin: '50% 50%', duration: 0.8, ease: 'back.out(2)', delay: 0.45 })
+  ScrollTrigger.create({
+    trigger: '.cta-mark', start: 'top 85%', once: true,
+    onEnter: () => {
+      gsap.from('.cta-mark .br.l', { x: -10, duration: 1, ease: 'power3.out' })
+      gsap.from('.cta-mark .br.r', { x: 10, duration: 1, ease: 'power3.out' })
+      gsap.from('.cta-mark .core', { scale: 0, rotation: 180, transformOrigin: '50% 50%', duration: 1, ease: 'back.out(2)', delay: 0.2 })
+    },
+  })
 }
 
 /* ───────────────────────── boot */
-flowText()
-if (!reduced) heroIntro()
-reveals()
-band()
-story()
-fourSteps()
-signals()
-architecture()
-proof()
-faq()
-if (!reduced) outro()
-navSpy()
-document.fonts?.ready.then(() => ScrollTrigger.refresh())
+document.fonts?.ready.then(() => { ScrollTrigger.refresh(); placeIndicator() })
+if (location.hash) {
+  const el = document.getElementById(location.hash.slice(1))
+  if (el) setTimeout(() => goTo(el), 60)
+}
+
+// Dev helpers: the preview pane pauses rAF when hidden, so let tooling jump and settle animations.
 if (import.meta.env.DEV) {
-  // Lets a hidden preview tab be stepped forward for screenshots.
-  const pump = async (ms = 2000) => {
-    const end = performance.now() + ms
-    while (performance.now() < end) { gsap.ticker.tick(); await new Promise((r) => setTimeout(r, 30)) }
-    gsap.ticker.tick()
-  }
-  const go = async (target, ms = 1800) => {
-    const y = typeof target === 'number' ? target : $(target).getBoundingClientRect().top + scrollY - 80
-    lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo(0, y)
+  window.__go = (id) => {
+    const el = document.getElementById(id)
+    lenis?.stop()
+    scrollTo(0, el.getBoundingClientRect().top + scrollY - topH() - 12)
+    lenis?.start()
     ScrollTrigger.update()
-    await pump(ms)
-    return scrollY
+    spy()
   }
-  Object.assign(window, { gsap, ScrollTrigger, lenis, __pump: pump, __go: go })
+  window.__pump = (ms = 2000) => {
+    const steps = Math.ceil(ms / 16)
+    const t0 = gsap.ticker.time
+    for (let i = 1; i <= steps; i++) gsap.updateRoot(t0 + (i * 16) / 1000)
+  }
 }

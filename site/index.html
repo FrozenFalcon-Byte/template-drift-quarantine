@@ -1,506 +1,905 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Drift Quarantine</title>
-  <meta name="description" content="How Template-Drift Quarantine catches documents whose layout quietly changed, holds them, and releases them only after a checked, one-time fix." />
-  <meta name="robots" content="noindex, nofollow" />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/src/style.css" />
-  <script>document.documentElement.classList.add('js')</script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Drift Quarantine Docs</title>
+<meta name="description" content="How Template-Drift Quarantine works: the problem, the four steps, the code, the architecture and the results." />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script>
+  document.documentElement.classList.add('js')
+  try { const t = localStorage.getItem('tdq-docs-theme'); if (t) document.documentElement.dataset.theme = t } catch (e) {}
+</script>
+<link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
-  <!-- ─────────────────────────── announcement -->
-  <div class="announce">
-    <span>Confidential draft · patent proof of concept</span>
-    <a href="#proof">See the results <svg width="8" height="12" viewBox="0 0 8 12"><path d="M1.5 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a>
+<div class="read-progress" aria-hidden="true"><span></span></div>
+
+<!-- ═════════════════════════════════════════ top bar -->
+<header class="top">
+  <button class="menu-btn" aria-label="Open contents" aria-expanded="false"><span></span><span></span></button>
+  <a class="logo" href="#overview" aria-label="Drift Quarantine docs, back to top">
+    <svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="br l" d="M11 6H7v20h4" /><path class="br r" d="M21 6h4v20h-4" /><rect class="core" x="12" y="10.5" width="8" height="11" rx="2" /></svg>
+    <b>Drift Quarantine</b><span class="docs-tag">Docs</span>
+  </a>
+  <nav class="crumb" aria-label="Current section"><span class="crumb-group">Getting started</span><span class="crumb-sep">/</span><span class="crumb-page">Overview</span></nav>
+  <label class="search">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" /></svg>
+    <input type="search" placeholder="Search the docs" aria-label="Search the docs" />
+    <kbd>/</kbd>
+  </label>
+  <button class="theme-btn" aria-label="Switch colour theme">
+    <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" /></svg>
+    <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+  </button>
+</header>
+
+<div class="layout">
+<!-- ═════════════════════════════════════════ sidebar -->
+<aside class="side" aria-label="Contents">
+  <div class="side-inner">
+    <span class="side-ind" aria-hidden="true"></span>
+    <div class="grp">
+      <p>Getting started</p>
+      <a href="#overview">Overview</a>
+      <a href="#problem">The problem</a>
+      <a href="#idea">The idea in one picture</a>
+      <a href="#quickstart">Run it locally</a>
+    </div>
+    <div class="grp">
+      <p>How it works</p>
+      <a href="#extractor">The extractor we protect</a>
+      <a href="#baseline"><em>1</em> Learn a baseline</a>
+      <a href="#score"><em>2</em> Score the drift</a>
+      <a href="#gate"><em>3</em> The hard gate</a>
+      <a href="#remap"><em>4</em> One-off remap</a>
+      <a href="#release">The release check</a>
+    </div>
+    <div class="grp">
+      <p>Under the hood</p>
+      <a href="#architecture">Architecture</a>
+      <a href="#lifecycle">A document, end to end</a>
+      <a href="#data">Data model</a>
+      <a href="#api">API reference</a>
+      <a href="#codemap">Code map</a>
+      <a href="#console">The review console</a>
+      <a href="#tests">Tests &amp; guarantees</a>
+    </div>
+    <div class="grp">
+      <p>Results</p>
+      <a href="#results">Headline numbers</a>
+      <a href="#detection">Detection vs confidence</a>
+      <a href="#sweep">Why confidence can't win</a>
+      <a href="#ablation">What matters most</a>
+      <a href="#remap-results">Remap results</a>
+      <a href="#independent">Independent test set</a>
+      <a href="#limits">Limits</a>
+    </div>
+    <div class="grp">
+      <p>Why it's new</p>
+      <a href="#novelty">Novelty</a>
+      <a href="#guardrails">Guardrails we kept</a>
+      <a href="#faq">FAQ</a>
+      <a href="#next">What's next</a>
+    </div>
+    <p class="side-empty" hidden>No page matches.</p>
+  </div>
+</aside>
+<div class="scrim" hidden></div>
+
+<main class="doc">
+
+<!-- ═════════════════════════════════════════ OVERVIEW -->
+<section id="overview" class="sec hero" data-group="Getting started" data-title="Overview">
+  <p class="eyebrow"><span class="dot-live"></span>Patent proof of concept · confidential draft</p>
+  <h1 class="split">Layouts change. <em>Data shouldn't.</em></h1>
+  <p class="lede">Drift Quarantine sits after a document extractor. When a vendor quietly redesigns an invoice, the extractor keeps reading it and keeps sounding sure, even when the values are wrong. We spot the redesign from the extracted text alone, lock the document away before anything is delivered, and fix it with a one-off remap that a human approves and the system double-checks.</p>
+
+  <figure class="hero-fig" aria-label="Animated overview of the pipeline">
+    <svg class="pipe" viewBox="0 0 960 250" role="img" aria-label="Normal documents go straight to delivery. Drifted documents are held, remapped, checked and then released.">
+      <path id="lane-a" class="lane" d="M60 80 H890" />
+      <path id="lane-b" class="lane warm" d="M330 80 C370 80 370 190 410 190 H620 C680 190 680 80 740 80 H890" />
+      <g class="pnode" transform="translate(60 80)"><rect x="-44" y="-26" width="88" height="52" rx="14" /><text y="5">Extractor</text></g>
+      <g class="pnode" transform="translate(200 80)"><rect x="-50" y="-26" width="100" height="52" rx="14" /><text y="-3">Fingerprint</text><text y="13" class="t-sm">+ score</text></g>
+      <g class="pnode gate" transform="translate(330 80)"><rect x="-38" y="-26" width="76" height="52" rx="14" /><text y="5">Gate</text></g>
+      <g class="pnode hold" transform="translate(450 190)"><rect x="-56" y="-26" width="112" height="52" rx="14" /><text y="5">Quarantine</text></g>
+      <g class="pnode ai" transform="translate(590 190)"><rect x="-58" y="-26" width="116" height="52" rx="14" /><text y="-3">AI remap</text><text y="13" class="t-sm">+ human OK</text></g>
+      <g class="pnode check" transform="translate(760 80)"><rect x="-46" y="-26" width="92" height="52" rx="14" /><text y="5">Verify</text></g>
+      <g class="pnode out" transform="translate(890 80)"><rect x="-44" y="-26" width="88" height="52" rx="14" /><text y="5">Deliver</text></g>
+      <g class="token tok-a"><rect x="-13" y="-17" width="26" height="34" rx="5" /><path d="M-7 -7h14M-7 0h14M-7 7h9" /></g>
+      <g class="token tok-b"><rect x="-13" y="-17" width="26" height="34" rx="5" /><path d="M-7 -7h14M-7 0h14M-7 7h9" /></g>
+      <text class="lane-label" x="545" y="58">normal: straight through</text>
+      <text class="lane-label warm" x="520" y="242">drifted: held, fixed, checked, then released</text>
+    </svg>
+  </figure>
+
+  <div class="stat-row">
+    <div class="stat"><b data-count="94.5" data-dec="1">0</b><span>%</span><p>of documents with wrong values caught</p></div>
+    <div class="stat"><b data-count="0" data-dec="0">0</b><span>%</span><p>false quarantines across 7,500 normal docs</p></div>
+    <div class="stat"><b data-count="0" data-dec="0">0</b><span>/71</span><p>wrong AI remaps that slipped through</p></div>
+    <div class="stat"><b data-count="0.14" data-dec="2">0</b><span>ms</span><p>to check one document</p></div>
   </div>
 
-  <!-- ─────────────────────────── nav -->
-  <header class="nav-wrap">
-    <nav class="nav">
-      <a class="brand" href="#top" aria-label="Drift Quarantine home">
-        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-        <span>Drift&nbsp;Quarantine</span>
-      </a>
-      <div class="nav-tabs" role="tablist">
-        <a href="#problem" class="tab">Problem</a>
-        <a href="#how" class="tab">How it works</a>
-        <a href="#architecture" class="tab">Inside</a>
-        <a href="#proof" class="tab">Proof</a>
-        <a href="#novel" class="tab">Why it's new</a>
-        <span class="tab-pill" aria-hidden="true"></span>
-      </div>
-      <a class="btn btn-lav nav-cta" href="#how">
-        <span class="mark sm" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-        Take the tour
-      </a>
-      <button class="nav-burger" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button>
-    </nav>
-    <div class="nav-sheet" hidden>
-      <a href="#problem">Problem</a><a href="#how">How it works</a><a href="#architecture">Inside</a>
-      <a href="#proof">Proof</a><a href="#novel">Why it's new</a><a href="#faq">Questions</a>
+  <div class="callout tip">
+    <b>Read this in 20 minutes.</b> <em>Getting started</em> covers the story, <em>How it works</em> walks through the four steps with the real code, <em>Under the hood</em> covers the architecture and API, and <em>Results</em> covers the numbers. Press <kbd>/</kbd> to search.
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ PROBLEM -->
+<section id="problem" class="sec" data-group="Getting started" data-title="The problem">
+  <p class="eyebrow">01 · The problem</p>
+  <h2 class="split">Confident, <em>and wrong.</em></h2>
+  <p>Companies pull numbers out of invoices, purchase orders and bills with <b>template extractors</b>: small programs that know "the total sits next to the word <code>Total</code>". They work great until the vendor changes their layout. Then they don't crash. They just read the wrong line, and they report the same high confidence as always.</p>
+  <p>The usual safety net is <b>confidence routing</b>: send anything below, say, 80% confidence to a human. That misses exactly the dangerous case. Scroll through what happens:</p>
+
+  <div class="scrolly" data-fig="problem">
+    <div class="steps">
+      <div class="step" data-state="old"><span class="step-n">a</span><h4>The old template</h4><p>For a year, the vendor printed <code>Total</code> for the final amount. The extractor learned that and reads it perfectly.</p></div>
+      <div class="step" data-state="new"><span class="step-n">b</span><h4>The vendor redesigns</h4><p>The new layout prints the <b>pre-tax</b> amount under <code>Total</code> and adds a new line, <code>Amount Due</code>, for the real total. Same label, new meaning.</p></div>
+      <div class="step" data-state="read"><span class="step-n">c</span><h4>The extractor reads it anyway</h4><p>The label <code>Total</code> still matches exactly, so the extractor grabs <code>10,576.00</code> with <b>97% confidence</b>. Confidence routing waves it through. Accounting now thinks the bill is ₹1,904 smaller.</p></div>
+      <div class="step" data-state="check"><span class="step-n">d</span><h4>What we notice instead</h4><p>We learned from past invoices that <code>subtotal + tax = total</code> held on 99%+ of them. Here it breaks: 10,576 + 1,904 ≠ 10,576. The label <code>Amount Due</code> is also brand new.</p></div>
+      <div class="step" data-state="held"><span class="step-n">e</span><h4>Held, not delivered</h4><p>The document is <b>quarantined</b>. Nothing from it reaches downstream until it is remapped, approved and re-checked.</p></div>
     </div>
-  </header>
-
-  <main id="top">
-    <!-- ─────────────────────────── hero -->
-    <section class="hero">
-      <p class="eyebrow" data-hero>Template-drift quarantine</p>
-      <h1 class="display hero-title" data-split>Layouts change. <em>Data shouldn't.</em></h1>
-      <p class="lede" data-hero>A checkpoint that notices when a document quietly changes its layout, locks it away, and lets it through only after a person approves a one-time fix that has been checked.</p>
-      <div class="hero-cta" data-hero>
-        <a class="btn btn-lav" href="#how">See how it works</a>
-        <a class="btn btn-ghost" href="#proof">Jump to the proof</a>
+    <div class="figure">
+      <div class="inv">
+        <div class="inv-head"><b>TAX INVOICE</b><span class="inv-ver"><i class="v1">Layout v1</i><i class="v2">Layout v2</i></span></div>
+        <div class="inv-row"><span>Invoice No</span><span class="mono">INV-20931</span></div>
+        <div class="inv-row"><span>Customer</span><span>Kiran Stores</span></div>
+        <div class="inv-sec">Totals</div>
+        <div class="inv-row"><span>Subtotal</span><span class="mono">10,576.00</span></div>
+        <div class="inv-row"><span>Tax</span><span class="mono">1,904.00</span></div>
+        <div class="inv-row r-total"><span>Total</span><span class="mono swap"><i class="a">12,480.00</i><i class="b">10,576.00</i></span></div>
+        <div class="inv-row r-due"><span>Amount Due <em class="new">new</em></span><span class="mono">12,480.00</span></div>
+        <div class="inv-stamp">Quarantined</div>
       </div>
-      <p class="fine" data-hero>Runs on free, local AI · one SQLite file · no cloud needed</p>
-
-      <div class="flow" aria-hidden="true">
-        <svg class="flow-svg" viewBox="0 0 1440 300" preserveAspectRatio="xMidYMax slice">
-          <defs>
-            <path id="p-in" d="M -80 170 C 60 170 150 205 230 170 C 320 120 300 30 215 36 C 130 42 120 140 225 190 C 330 230 520 215 700 215" />
-            <path id="p-out" d="M 740 215 C 900 215 1060 186 1200 166 C 1300 152 1380 142 1520 132" />
-          </defs>
-          <text class="flow-in"><textPath href="#p-in" id="tp-in"></textPath></text>
-          <use href="#p-out" class="ribbon" />
-          <text class="flow-out"><textPath href="#p-out" id="tp-out"></textPath></text>
-        </svg>
-        <div class="gate-pill">
-          <span class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── stack band -->
-    <section class="band">
-      <div class="band-inner">
-        <p class="eyebrow light">Built with free, open tools</p>
-        <div class="marquee" aria-label="FastAPI, SQLite, LangGraph, Ollama, Pydantic, React, Vite, SQLAlchemy">
-          <div class="marquee-track">
-            <span>FastAPI</span><span class="dot">✦</span><span>SQLite</span><span class="dot">✦</span><span>LangGraph</span><span class="dot">✦</span><span>Ollama</span><span class="dot">✦</span><span>Pydantic</span><span class="dot">✦</span><span>React</span><span class="dot">✦</span><span>Vite</span><span class="dot">✦</span><span>SQLAlchemy</span><span class="dot">✦</span><span>qwen2.5 · 7B</span><span class="dot">✦</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── problem -->
-    <section class="problem" id="problem">
-      <div class="container center">
-        <p class="eyebrow light" data-reveal>The problem</p>
-        <h2 class="display light" data-split>Confident, <em>and wrong.</em></h2>
-        <p class="lede light narrow" data-reveal>Software that reads invoices learns where each value usually sits. When a vendor redesigns its invoice, the software keeps reading the old spots. It picks up the wrong number and still says it is 97% sure.</p>
-      </div>
-
-      <div class="story" data-story>
-        <div class="story-steps">
-          <div class="story-step is-active"><span class="num">1</span><p><b>A normal invoice.</b> The reader knows the total lives next to the word “Total”.</p></div>
-          <div class="story-step"><span class="num">2</span><p><b>The vendor redesigns.</b> “Total” now shows the amount <i>before</i> tax. The real total moved to a new line, “Amount Due”.</p></div>
-          <div class="story-step"><span class="num">3</span><p><b>The reader doesn't notice.</b> It finds the exact word “Total”, reads it, and reports 97% confidence.</p></div>
-          <div class="story-step"><span class="num">4</span><p><b>We notice.</b> On this template, subtotal + tax has always equalled the total. Today it doesn't, so the invoice is held.</p></div>
-        </div>
-        <div class="story-stage">
-          <div class="invoice">
-            <div class="inv-head">
-              <span class="inv-logo">ACME<br/>TRADERS</span>
-              <span class="inv-title">Tax Invoice</span>
-            </div>
-            <div class="inv-rows">
-              <div class="row"><span>Invoice No</span><b>INV-20931</b></div>
-              <div class="row"><span>Customer</span><b>Kiran Stores</b></div>
-              <div class="row"><span>Subtotal</span><b>10,576.00</b></div>
-              <div class="row"><span>Tax</span><b>1,904.00</b></div>
-              <div class="row row-total"><span>Total</span><b><span class="v-old">12,480.00</span><span class="v-new">10,576.00</span></b></div>
-              <div class="row row-due"><span>Amount Due</span><b>12,480.00</b></div>
-            </div>
-            <div class="read-tag">
-              <span class="rt-k">reader says</span>
-              <span class="rt-v">total = <b class="rt-val">12,480.00</b></span>
-              <span class="rt-conf">97% sure</span>
-            </div>
-            <div class="rule-tag">
-              <span class="mono">10,576 + 1,904 ≠ 10,576</span>
-              <span>Held for review</span>
-            </div>
-            <div class="stamp">Quarantined</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="container">
-        <div class="versus">
-          <div class="vs-card vs-old" data-reveal>
-            <p class="vs-k">Usual safety net</p>
-            <p class="vs-t">“If the reader isn't sure, ask a human.”</p>
-            <p class="vs-big"><span data-count="42.4" data-dec="1">0</span>%</p>
-            <p class="vs-s">of bad documents caught. The rest looked confident.</p>
-          </div>
-          <div class="vs-card vs-new" data-reveal>
-            <p class="vs-k">Drift quarantine</p>
-            <p class="vs-t">“If the document stopped looking like itself, hold it.”</p>
-            <p class="vs-big"><span data-count="94.5" data-dec="1">0</span>%</p>
-            <p class="vs-s">of bad documents caught, with zero normal documents held by mistake.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── four steps -->
-    <section class="how" id="how">
-      <div class="container center">
-        <p class="eyebrow" data-reveal>How it works</p>
-        <h2 class="display" data-split>Four steps. <em class="squiggle">No guesswork.</em></h2>
-      </div>
-
-      <div class="steps" data-steps>
-        <ol class="steps-nav">
-          <li class="is-active"><span>Learn what's normal</span></li>
-          <li><span>Spot the drift</span></li>
-          <li><span>Lock it away</span></li>
-          <li><span>Fix, check, release</span></li>
-        </ol>
-
-        <div class="steps-stage">
-          <!-- scene 1: learn -->
-          <div class="scene is-active" data-scene="0">
-            <div class="papers">
-              <div class="paper"></div><div class="paper"></div><div class="paper"></div><div class="paper"></div><div class="paper"><i></i><i></i><i></i><i></i><i></i></div>
-            </div>
-            <div class="chips">
-              <span class="chip">Invoice No <b>→ INV-#####</b></span>
-              <span class="chip">Customer ID <b>→ ACM-####</b></span>
-              <span class="chip chip-rule">Subtotal + Tax = Total</span>
-              <span class="chip chip-rule">Invoice Date ≤ Due Date</span>
-            </div>
-            <p class="scene-cap">300 normal invoices in, one baseline out</p>
-          </div>
-          <!-- scene 2: check -->
-          <div class="scene" data-scene="1">
-            <div class="meter">
-              <div class="meter-rows">
-                <div class="mrow"><span>Labels</span><i style="--w:.35"></i></div>
-                <div class="mrow"><span>Binding</span><i style="--w:.1"></i></div>
-                <div class="mrow"><span>Kind</span><i style="--w:0"></i></div>
-                <div class="mrow"><span>Format</span><i style="--w:.2"></i></div>
-                <div class="mrow"><span>Order</span><i style="--w:.3"></i></div>
-                <div class="mrow"><span>Missing</span><i style="--w:0"></i></div>
-                <div class="mrow hot"><span>Rules</span><i style="--w:1"></i></div>
-              </div>
-              <div class="gauge">
-                <div class="gauge-track"><div class="gauge-fill"></div><div class="gauge-line"><span>flag line</span></div></div>
-                <p class="gauge-read"><span class="mono">drift score</span> <b>over the line</b></p>
-              </div>
-            </div>
-            <p class="scene-cap">7 signals · 1 score · 0.14 ms</p>
-          </div>
-          <!-- scene 3: hold -->
-          <div class="scene" data-scene="2">
-            <div class="vault">
-              <div class="doc-mini"><i></i><i></i><i></i><i></i></div>
-              <div class="cage"><span></span><span></span><span></span><span></span><span></span></div>
-              <div class="lock"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/></svg></div>
-            </div>
-            <div class="pipe"><span class="pipe-a">Held</span><span class="pipe-bar"><i></i></span><span class="pipe-b">Accounting</span></div>
-            <p class="scene-cap">No path out except a reviewer's decision</p>
-          </div>
-          <!-- scene 4: fix -->
-          <div class="scene" data-scene="3">
-            <div class="remap">
-              <div class="col col-f"><span>total_amount</span><span>subtotal</span><span>tax</span></div>
-              <svg class="links" viewBox="0 0 100 120" preserveAspectRatio="none"><path d="M0 20 C 50 20 50 100 100 100"/><path d="M0 60 C 50 60 50 20 100 20"/><path d="M0 100 C 50 100 50 60 100 60"/></svg>
-              <div class="col col-l"><span>“Total”</span><span>“Tax”</span><span>“Amount Due”</span></div>
-            </div>
-            <ul class="checks">
-              <li>Reviewer approved</li>
-              <li>10,576 + 1,904 = 12,480</li>
-              <li>Released · patch discarded</li>
-            </ul>
-            <p class="scene-cap">AI suggests · human decides · rules verify</p>
-          </div>
-        </div>
-
-        <div class="steps-copy">
-          <div class="copy is-active">
-            <p class="copy-n">01</p>
-            <h3>Learn what <em>normal</em> looks like</h3>
-            <p>We show it a few hundred normal documents from one template. It writes down their habits: which labels appear, where each value sits, what the values look like, and rules that always hold, like <b>subtotal + tax = total</b>. Nobody types these rules in. It finds them by itself.</p>
-          </div>
-          <div class="copy">
-            <p class="copy-n">02</p>
-            <h3>Spot the <em>drift</em></h3>
-            <p>Every new document gets a quick health check against those habits: seven signals rolled into one score. If the score crosses a line set just above what normal documents score, the document is flagged. It takes about a tenth of a millisecond.</p>
-          </div>
-          <div class="copy">
-            <p class="copy-n">03</p>
-            <h3>Lock it <em>away</em></h3>
-            <p>A flagged document isn't just marked “please review”. It is locked. The only road to downstream systems runs through code that refuses anything held. If one document in a batch drifts, the whole batch waits.</p>
-          </div>
-          <div class="copy">
-            <p class="copy-n">04</p>
-            <h3>Fix, check, <em>release</em></h3>
-            <p>A free AI running on the laptop suggests which label now holds which value, and it can only pick labels that really exist in that document. A person approves or edits. Then the fixed values are checked against the <b>same learned rules</b>. Only then does the document go through. The fix is used once and thrown away.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── signals -->
-    <section class="signals">
-      <div class="container center">
-        <p class="eyebrow" data-reveal>What it pays attention to</p>
-        <h2 class="display" data-split>It learns <em class="squiggle">habits</em>,<br/>not rules someone wrote.</h2>
-        <p class="lede narrow" data-reveal>Just words and values. It never looks at pictures, fonts or where things sit on the page, so it works with any reader that outputs text.</p>
-      </div>
-      <div class="signal-list container">
-        <div class="sig"><div class="sig-w"><span>25</span></div><div><h3>Which labels show up</h3><p>A new label like “Amount Due” appears, or “Customer ID” goes missing.</p></div></div>
-        <div class="sig"><div class="sig-w"><span>25</span></div><div><h3>Where each value was read from</h3><p>The customer ID was read from “Reference No”, a label it has never come from before.</p></div></div>
-        <div class="sig"><div class="sig-w"><span>25</span></div><div><h3>Rules between values</h3><p>Subtotal + tax stopped equalling the total, or the due date is now before the invoice date.</p></div></div>
-        <div class="sig"><div class="sig-w"><span>15</span></div><div><h3>What kind of value it is</h3><p>A field that always holds a date suddenly holds an amount.</p></div></div>
-        <div class="sig"><div class="sig-w"><span>15</span></div><div><h3>What the value looks like</h3><p>Invoice numbers always look like INV-99999. This one looks like REF-88213.</p></div></div>
-        <div class="sig"><div class="sig-w"><span>15</span></div><div><h3>Order and sections</h3><p>Labels come in a different order, or a whole section disappeared.</p></div></div>
-        <div class="sig"><div class="sig-w"><span>5</span></div><div><h3>Values that went missing</h3><p>A field that is almost always filled came out empty.</p></div></div>
-        <p class="sig-note">The number is how much each signal counts toward the drift score. A rule only counts if it held in at least 99% of at least 20 normal documents.</p>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── architecture -->
-    <section class="arch" id="architecture">
-      <div class="container center">
-        <p class="eyebrow" data-reveal>Inside the machine</p>
-        <h2 class="display" data-split>How the pieces <em>fit together.</em></h2>
-        <p class="lede narrow" data-reveal>Pick a document and watch where it goes.</p>
-        <div class="arch-toggle" role="group" aria-label="Choose a document to follow">
-          <button class="btn btn-lav is-on" data-route="normal">Follow a normal invoice</button>
-          <button class="btn btn-ghost" data-route="drift">Follow a drifted invoice</button>
-        </div>
-      </div>
-
-      <div class="arch-frame container">
-        <svg class="arch-svg" viewBox="0 0 1200 660" role="img" aria-labelledby="arch-title">
-          <title id="arch-title">System diagram: documents pass through the existing reader, a fingerprint, the drift check and the hard gate. Normal documents go downstream. Drifted documents are held, get an AI remap proposal, human review and a release check before delivery.</title>
-          <defs>
-            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--ink)"/></marker>
-          </defs>
-
-          <!-- wires -->
-          <g class="wires" fill="none" stroke="var(--ink)" stroke-width="2">
-            <path id="w1" d="M150 170 H210" marker-end="url(#arr)"/>
-            <path id="w2" d="M370 170 H430" marker-end="url(#arr)"/>
-            <path id="w3" d="M590 170 H650" marker-end="url(#arr)"/>
-            <path id="w4" d="M810 170 H870" marker-end="url(#arr)"/>
-            <path id="w5" d="M1010 170 H1050 V110 H1070" marker-end="url(#arr)"/>
-            <path id="w6" d="M940 215 V300" marker-end="url(#arr)"/>
-            <path id="w7" d="M870 345 H770" marker-end="url(#arr)"/>
-            <path id="w8" d="M600 345 H530" marker-end="url(#arr)"/>
-            <path id="w9" d="M440 390 V440" marker-end="url(#arr)"/>
-            <path id="w10" d="M530 485 H860" marker-end="url(#arr)"/>
-            <path id="w11" d="M1010 485 H1110 V140" marker-end="url(#arr)"/>
-            <path id="w12" d="M350 345 H250" marker-end="url(#arr)"/>
-            <path id="wb" d="M730 215 V250" stroke-dasharray="4 5"/>
-          </g>
-
-          <!-- routes the dot follows (invisible) -->
-          <path id="route-normal" class="route" d="M80 170 H290 H510 H730 H940 H1030 V110 H1140"/>
-          <path id="route-drift" class="route" d="M80 170 H290 H510 H730 H940 V345 H685 H440 V485 H935 H1110 V110 H1140"/>
-
-          <!-- nodes -->
-          <g class="node" data-n="docs"><rect x="10" y="130" width="140" height="80" rx="16"/><text x="80" y="165">Documents</text><text x="80" y="187" class="t-s">text in</text></g>
-          <g class="node" data-n="reader"><rect x="210" y="130" width="160" height="80" rx="16"/><text x="290" y="165">Existing reader</text><text x="290" y="187" class="t-s">left unchanged</text></g>
-          <g class="node" data-n="fp"><rect x="430" y="130" width="160" height="80" rx="16"/><text x="510" y="165">Fingerprint</text><text x="510" y="187" class="t-s">labels · values</text></g>
-          <g class="node n-accent" data-n="check"><rect x="650" y="130" width="160" height="80" rx="16"/><text x="730" y="165">Drift check</text><text x="730" y="187" class="t-s">7 signals → score</text></g>
-          <g class="node n-dark" data-n="gate"><rect x="870" y="125" width="140" height="90" rx="45"/><text x="940" y="165">Hard gate</text><text x="940" y="187" class="t-s">pass or hold</text></g>
-          <g class="node n-green" data-n="down"><rect x="1070" y="70" width="120" height="80" rx="16"/><text x="1130" y="105">Downstream</text><text x="1130" y="127" class="t-s">accounting</text></g>
-          <g class="node n-base" data-n="base"><rect x="640" y="250" width="180" height="56" rx="14"/><text x="730" y="283">Learned baseline</text></g>
-          <g class="node n-coral" data-n="quar"><rect x="870" y="300" width="140" height="90" rx="16"/><text x="940" y="340">Quarantine</text><text x="940" y="362" class="t-s">locked</text></g>
-          <g class="node n-lav" data-n="ai"><rect x="600" y="300" width="170" height="90" rx="16"/><text x="685" y="336">AI remap</text><text x="685" y="358" class="t-s">propose → validate</text><text x="685" y="376" class="t-s">free local model</text></g>
-          <g class="node" data-n="human"><rect x="350" y="300" width="180" height="90" rx="16"/><text x="440" y="340">Human review</text><text x="440" y="362" class="t-s">approve · edit · reject</text></g>
-          <g class="node n-dark" data-n="patch"><rect x="350" y="440" width="180" height="90" rx="16"/><text x="440" y="478">One-off patch</text><text x="440" y="500" class="t-s">re-read this doc only</text></g>
-          <g class="node n-accent" data-n="verify"><rect x="860" y="440" width="150" height="90" rx="16"/><text x="935" y="478">Release check</text><text x="935" y="500" class="t-s">same learned rules</text></g>
-          <g class="node n-muted" data-n="rej"><rect x="130" y="310" width="120" height="70" rx="16"/><text x="190" y="350">Rejected</text></g>
-
-          <text x="935" y="560" class="t-note">fails? release blocked, proposal stays open</text>
-
-          <!-- sqlite strip -->
-          <g class="db"><rect x="10" y="604" width="1180" height="48" rx="24"/><text x="600" y="634">One SQLite file holds it all: documents · baselines · proposals · audit trail · delivered records</text></g>
-
-          <circle class="dot" r="9" cx="80" cy="170"/>
-        </svg>
-        <p class="arch-status" aria-live="polite">Press a button to send an invoice through.</p>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── under the hood -->
-    <section class="hood">
-      <div class="container center">
-        <p class="eyebrow" data-reveal>Under the hood</p>
-        <h2 class="display" data-split>The four <em class="squiggle">small tricks</em><br/>that make it work.</h2>
-      </div>
-      <div class="container hood-grid">
-        <article class="hcard" data-reveal>
-          <p class="hk">01 · The score</p>
-          <h3>Seven signals, <em>one number</em></h3>
-          <p>Each signal gives a value from 0 to 1. They're added up with weights. The flag line is set just above the 99.5th-percentile score of normal documents the system never trained on, plus a small margin.</p>
-          <div class="weights">
-            <span style="--w:25">labels</span><span style="--w:25">binding</span><span style="--w:25">rules</span><span style="--w:15">kind</span><span style="--w:15">format</span><span style="--w:15">order</span><span style="--w:5">missing</span>
-          </div>
-        </article>
-        <article class="hcard hcard-dark" data-reveal>
-          <p class="hk">02 · The gate</p>
-          <h3>Four states, <em>one door</em></h3>
-          <p>Every document is in exactly one state. Only two of them may leave, and there is exactly one function that delivers. Call it for a held document and it throws an error.</p>
-          <div class="states">
-            <span class="st st-pass">Passed</span><span class="st st-q">Quarantined</span><span class="st st-rel">Released</span><span class="st st-rej">Rejected</span>
-          </div>
-          <pre class="code"><span class="c-k">DELIVERABLE</span> = (PASSED, RELEASED)
-<span class="c-c"># anything else raises QuarantineViolation</span></pre>
-        </article>
-        <article class="hcard hcard-lav" data-reveal>
-          <p class="hk">03 · The AI's leash</p>
-          <h3>It can only pick <em>what's there</em></h3>
-          <p>For each held document we build a fresh answer form. The label box is a dropdown of labels found in <i>that</i> document. Nothing else. If the answer comes back broken, the errors are sent back and it gets up to three tries.</p>
-          <pre class="code">label: <span class="c-k">Literal</span>[<span class="c-s">"Invoice No"</span>, <span class="c-s">"Total"</span>,
-               <span class="c-s">"Amount Due"</span>, …] | <span class="c-k">None</span></pre>
-        </article>
-        <article class="hcard hcard-green" data-reveal>
-          <p class="hk">04 · The release check</p>
-          <h3>The same rules, <em>used twice</em></h3>
-          <p>The rules that caught the drift now check the fix. If the AI, or the person, mapped something wrong, the maths stops adding up and the release is blocked. A reviewer can override, but only with a written note, and that goes in the audit trail.</p>
-          <pre class="code">subtotal + tax = total_amount  <span class="c-ok">✓</span>
-invoice_date ≤ due_date       <span class="c-ok">✓</span>
-invoice_number ~ INV-#####    <span class="c-ok">✓</span></pre>
-        </article>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── proof -->
-    <section class="proof" id="proof">
-      <div class="proof-pin">
-        <div class="container proof-head">
-          <p class="eyebrow light">Proof, not promises</p>
-          <h2 class="display light" data-split>Measured, <em>five times over.</em></h2>
-          <p class="lede light narrow">Three document types, eight kinds of layout change, five random seeds, two different readers. Nearly 25,000 test documents in all.</p>
-        </div>
-        <div class="cards-track">
-          <div class="pcard pc-lav"><p class="pk">Bad documents caught</p><p class="pnum"><span data-count="94.5" data-dec="1">0</span>%</p><p class="ps">The usual confidence check catches 42.4%. To catch the rest it would have to send every clean document to a human too.</p></div>
-          <div class="pcard pc-cream"><p class="pk">Normal documents held by mistake</p><p class="pnum">0%</p><p class="ps">Across 7,500 normal documents the system had never seen.</p></div>
-          <div class="pcard pc-orange"><p class="pk">Confident mistakes caught</p><p class="pnum"><span data-count="92.8" data-dec="1">0</span>%</p><p class="ps">Wrong values the reader was at least 80% sure about. These are the ones that normally slip through.</p></div>
-          <div class="pcard pc-beige"><p class="pk">Wrong values still getting out</p><p class="pnum sm">43.5% <span class="arrow">→</span> 2.4%</p><p class="ps">Share of changed-layout documents that deliver a wrong value, without and with the checkpoint.</p></div>
-          <div class="pcard pc-green"><p class="pk">Bad AI fixes that got through</p><p class="pnum">0 <span class="of">of 71</span></p><p class="ps">The release check blocked all 17 wrong suggestions from the free local model.</p></div>
-          <div class="pcard pc-pink"><p class="pk">Without the learned rules</p><p class="pnum"><span data-count="77.6" data-dec="1">0</span>%</p><p class="ps">Take the rules away and confident mistakes caught drop from 92% to 77.6%. That's why they're in the main claim.</p></div>
-          <div class="pcard pc-cream"><p class="pk">A second, dumber reader</p><p class="pnum sm">0% <span class="arrow">vs</span> 80.7%</p><p class="ps">A simple pattern-matching reader has no useful confidence at all. Confidence catches nothing, we catch 80.7%.</p></div>
-          <div class="pcard pc-lav"><p class="pk">Cost of a check</p><p class="pnum"><span data-count="0.14" data-dec="2">0</span><span class="unit">ms</span></p><p class="ps">Per document on a laptop CPU. The AI only runs for documents that were held.</p></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── novelty -->
-    <section class="novel" id="novel">
-      <div class="container center">
-        <p class="eyebrow" data-reveal>Why it can be patented</p>
-        <h2 class="display" data-split>The pieces exist.<br/><em class="squiggle">This combination</em> doesn't.</h2>
-        <p class="lede narrow" data-reveal>We went through patents, papers and products. Each part shows up somewhere. Nobody puts them together like this.</p>
-      </div>
-
-      <div class="container compare">
-        <div class="cmp-head"><span>What others do</span><span>What we do</span></div>
-        <div class="cmp" data-reveal><p class="them">Compare page images and box positions to spot layout changes.</p><p class="us">Only words and values. No pictures, no coordinates.</p></div>
-        <div class="cmp" data-reveal><p class="them">Check data with rules that a person writes by hand.</p><p class="us">Rules are <b>learned</b> from the template's own past output.</p></div>
-        <div class="cmp" data-reveal><p class="them">Send low-confidence results to a human.</p><p class="us">A hard lock, however confident the reader is.</p></div>
-        <div class="cmp" data-reveal><p class="them">Fix it by rebuilding the template or saving the fix for next time.</p><p class="us">One fix, one document, then it's gone.</p></div>
-        <div class="cmp" data-reveal><p class="them">Let AI match fields freely and trust what it says.</p><p class="us">The AI can only pick labels that exist, and its answer is <b>re-checked</b>.</p></div>
-      </div>
-
-      <div class="container">
-        <div class="heart" data-reveal>
-          <div class="heart-l">
-            <p class="eyebrow">The heart of the claim</p>
-            <p class="heart-t">The learned rules are used <em>twice</em>: once to catch the drift, and again to prove the fix is right before anything is released.</p>
-          </div>
-          <div class="loop" aria-hidden="true">
-            <svg viewBox="0 0 220 220"><circle cx="110" cy="110" r="84" class="loop-c"/><circle cx="110" cy="110" r="84" class="loop-run"/></svg>
-            <span class="loop-a">catch</span><span class="loop-b">verify</span><span class="loop-mid">learned<br/>rules</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="container">
-        <div class="honest" data-reveal>
-          <h3 class="display-s">Honest about <em>the gaps.</em></h3>
-          <div class="honest-items">
-            <div class="h-item"><span class="badge-c">Synthetic<br/>data</span><p>All tests use generated documents. That's fine for filing. Real invoices would make it stronger, and can be added later.</p></div>
-            <div class="h-item"><span class="badge-c">“Obvious?”</span><p>The main risk. An examiner may say we just combined known parts. The defence is how the parts depend on each other.</p></div>
-            <div class="h-item"><span class="badge-c">Plays it<br/>safe</span><p>About 70% of harmless layout changes get held too. Safe, but it means extra human reviews.</p></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── faq -->
-    <section class="faq" id="faq">
-      <div class="container faq-grid">
-        <div>
-          <p class="eyebrow" data-reveal>Questions</p>
-          <h2 class="display" data-split>Good <em>questions.</em></h2>
-        </div>
-        <div class="faq-list">
-          <details><summary>Why not just trust the confidence score?</summary><p>Because the worst mistakes come with high confidence. When a label is reused, the reader finds the exact word it expects and is as sure as it ever gets. The only confidence threshold that catches those also sends every clean document to a human.</p></details>
-          <details><summary>Why test on made-up documents?</summary><p>With generated documents we know the right answer for every field, so we can count every mistake exactly. A patent doesn't need real-world data. We also tested on 41 documents written by a separate AI model to check we weren't fooling ourselves.</p></details>
-          <details><summary>Does the AI get to decide anything?</summary><p>No. It only suggests. A person approves, edits or rejects, and even an approved fix must pass the learned rules before release. The AI can't invent labels, because its answer form only offers labels found in that document.</p></details>
-          <details><summary>Why not look at the page image?</summary><p>That's what most existing systems do, and it's a deliberate choice not to. Working only on text and values makes this work behind any reader that outputs text, and keeps it clearly apart from the image-based prior art.</p></details>
-          <details><summary>What does it cost to run?</summary><p>Almost nothing. The check is about 0.14 ms per document. The AI runs locally through Ollama, for free, and only for held documents. Everything lives in one SQLite file.</p></details>
-          <details><summary>So, can this actually be patented?</summary><p>We think it has a real shot. Nothing we found does the full combination, and there's a measured technical effect: wrong data is physically stopped from reaching other systems. A registered patent agent still needs to run a formal search and shape the claim wording.</p></details>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── cta -->
-    <section class="cta">
-      <div class="cta-card">
-        <div class="floaters" aria-hidden="true">
-          <span class="fl f1">Invoice No</span><span class="fl f2">Amount Due</span><span class="fl f3">Customer ID</span><span class="fl f4">Due Date</span><span class="fl f5">Subtotal</span><span class="fl f6">GST</span><span class="fl f7">Grand Total</span><span class="fl f8">Meter ID</span>
-        </div>
-        <p class="eyebrow light">What happens next</p>
-        <h2 class="display light" data-split>Layouts drift.<br/><em>The truth stays put.</em></h2>
-        <ol class="next">
-          <li><span>1</span>Keep it private until it's filed</li>
-          <li><span>2</span>Hand the draft to a registered patent agent</li>
-          <li><span>3</span>File a provisional application in India</li>
-          <li><span>4</span>Add real-world results within 12 months</li>
-        </ol>
-      </div>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <div class="container foot-top">
-      <div>
-        <p class="eyebrow">In the repo</p>
-        <ul>
-          <li><span class="mono">backend/app/drift</span> the checkpoint</li>
-          <li><span class="mono">ui/</span> the review console</li>
-          <li><span class="mono">docs/patent</span> draft, prior art, evidence</li>
-        </ul>
-      </div>
-      <div>
-        <p class="eyebrow">Ground rules</p>
-        <ul>
-          <li>Text and values only, never pixels</li>
-          <li>One-off fixes, no saved patches</li>
-          <li>Hard lock, not confidence routing</li>
-          <li>Free models only</li>
-        </ul>
+      <div class="fig-tags">
+        <div class="ftag t-read"><span class="ft-ico">⌖</span><span>extractor: <b>total = 10,576.00</b></span><span class="conf"><i></i></span><b class="pct">97%</b></div>
+        <div class="ftag t-route"><span class="ft-ico">✓</span><span>confidence routing: <b>looks fine</b></span></div>
+        <div class="ftag t-rule"><span class="ft-ico">✕</span><span>learned rule: <b class="mono">10,576 + 1,904 ≠ 10,576</b></span></div>
       </div>
     </div>
-    <div class="foot-mark container" aria-hidden="true">
-      <span class="mark xl"><i></i><i></i><i></i><i></i><i></i></span>
-      <span class="foot-word">Quarantine</span>
-    </div>
-    <div class="container foot-base"><span>Template-Drift Quarantine · 2026</span><span>Confidential until filed</span></div>
-  </footer>
+  </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <div class="callout warn"><b>Why this matters.</b> In our tests, <b>43.5%</b> of redesigned documents delivered at least one wrong value, and <b>59.8%</b> of those wrong values carried confidence of 0.8 or more. A confidence filter at 0.8 caught only <b>42.4%</b>.</div>
+</section>
+
+<!-- ═════════════════════════════════════════ IDEA -->
+<section id="idea" class="sec" data-group="Getting started" data-title="The idea in one picture">
+  <p class="eyebrow">02 · The idea</p>
+  <h2 class="split">Four steps. <em>No guesswork.</em></h2>
+  <p>Instead of asking "how sure is the extractor?", we ask "does this document still look like the template the extractor was built for?". We answer it with text only: the labels, the values and how they relate. We never use pixels or box positions.</p>
+  <ol class="four">
+    <li><a href="#baseline"><span class="four-n">1</span><b>Learn</b><p>From ~300 normal documents, learn each template's habits: which labels appear, which field sits under which label, value formats, and rules like <code>a + b = c</code>.</p></a></li>
+    <li><a href="#score"><span class="four-n">2</span><b>Score</b><p>Compare every new document with those habits. Seven signals add up to one drift score, compared with a threshold learned from clean documents.</p></a></li>
+    <li><a href="#gate"><span class="four-n">3</span><b>Quarantine</b><p>Above the threshold, the document is <b>held</b>. It's a state change, not a warning, and the delivery code refuses held documents.</p></a></li>
+    <li><a href="#remap"><span class="four-n">4</span><b>Remap</b><p>A free local AI proposes which new label holds which field, for this one document. A human approves, then the same learned rules re-check the result before release.</p></a></li>
+  </ol>
+</section>
+
+<!-- ═════════════════════════════════════════ QUICKSTART -->
+<section id="quickstart" class="sec" data-group="Getting started" data-title="Run it locally">
+  <p class="eyebrow">03 · Run it locally</p>
+  <h2>Up in <em>two commands.</em></h2>
+  <p>Everything runs on one laptop: a FastAPI backend, one SQLite file, and a React review console. The AI remap uses a free local model through Ollama and never calls a paid API.</p>
+  <div class="term">
+    <div class="term-bar"><i></i><i></i><i></i><span>zsh · template-drift-quarantine</span></div>
+<pre><code><span class="tl" data-cmd="ollama pull qwen2.5:7b"></span><span class="tl out" data-out="✓ pulled qwen2.5:7b · runs on CPU"></span><span class="tl" data-cmd="./scripts/dev.sh"></span><span class="tl out" data-out="backend  → http://localhost:8000   FastAPI + SQLite"></span><span class="tl out" data-out="console  → http://localhost:5173   React review console"></span><span class="tl" data-cmd=".venv/bin/pytest -q"></span><span class="tl out ok" data-out="70 passed"></span><span class="tl" data-cmd="python scripts/evidence.py    # re-run the experiments"></span></code></pre>
+  </div>
+  <div class="grid-3">
+    <div class="mini"><b>Backend</b><p><code>backend/app</code>: FastAPI app, SQLAlchemy models, and the <code>drift/</code> package with the four steps.</p></div>
+    <div class="mini"><b>Console</b><p><code>ui/</code>: React + Vite. Learn baselines, send test documents, review the quarantine, approve remaps.</p></div>
+    <div class="mini"><b>Evidence</b><p><code>scripts/</code> re-run every experiment. Results land in <code>data/</code> and <code>docs/patent/results/</code>.</p></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ EXTRACTOR -->
+<section id="extractor" class="sec" data-group="How it works" data-title="The extractor we protect">
+  <p class="eyebrow">04 · The extractor we protect</p>
+  <h2>A normal extractor, <em>left as it is.</em></h2>
+  <p>Our system doesn't replace the extractor. To test it honestly, we built a typical template extractor (<code>drift/extract.py</code>) and did <b>not</b> make it drift-aware. Each field is tied to a label, a section and a position. When the exact label is missing, it tries fallbacks, and each fallback reports a slightly lower confidence. That graceful fallback is exactly why it produces confident wrong values.</p>
+
+  <div class="scrolly" data-fig="ladder">
+    <div class="steps">
+      <div class="step" data-state="0"><span class="step-n">1</span><h4>Exact label, right section</h4><p>Finds <code>Total</code> inside <code>Totals</code>. Confidence <b>0.97</b>. Also the case when a vendor reuses an old label for a new meaning.</p></div>
+      <div class="step" data-state="1"><span class="step-n">2</span><h4>Exact label, other section</h4><p>The label moved to another block. Still found, <b>0.94</b>.</p></div>
+      <div class="step" data-state="2"><span class="step-n">3</span><h4>Fuzzy label</h4><p>A label that's 82%+ similar (<code>Total:</code> vs <code>Totals</code>). <b>0.90</b>.</p></div>
+      <div class="step" data-state="3"><span class="step-n">4</span><h4>Same position</h4><p>No label match, so it takes whatever line sits in the field's usual slot. <b>0.88</b>. If a new line was inserted above, that's the wrong line.</p></div>
+      <div class="step" data-state="4"><span class="step-n">5</span><h4>Global position</h4><p>Whole section renamed? It counts lines from the top of the document. <b>0.82</b>.</p></div>
+      <div class="step" data-state="5"><span class="step-n">×</span><h4>The only penalty</h4><p>If the value doesn't look like the right kind (text where money should be), confidence is multiplied by <b>0.55</b>. A wrong number that still <em>looks like</em> money gets no penalty at all.</p></div>
+    </div>
+    <div class="figure">
+      <div class="ladder">
+        <div class="rung"><span>label</span><i style="--c:.97"></i><b>0.97</b></div>
+        <div class="rung"><span>label, other section</span><i style="--c:.94"></i><b>0.94</b></div>
+        <div class="rung"><span>fuzzy label</span><i style="--c:.90"></i><b>0.90</b></div>
+        <div class="rung"><span>position</span><i style="--c:.88"></i><b>0.88</b></div>
+        <div class="rung"><span>global position</span><i style="--c:.82"></i><b>0.82</b></div>
+        <div class="rung penalty"><span>wrong kind of value</span><i style="--c:.53"></i><b>× 0.55</b></div>
+        <div class="ladder-line"><span>confidence routing cut-off · 0.80</span></div>
+      </div>
+      <p class="fig-cap">Every fallback lands <b>above 0.8</b>, so a confidence filter treats all of them as safe.</p>
+    </div>
+  </div>
+<pre class="code" data-file="backend/app/drift/extract.py"><code class="py">CONFIDENCE = {
+    "patched": 0.97,
+    "label": 0.97,
+    "label_other_section": 0.94,
+    "fuzzy_label": 0.90,
+    "position": 0.88,
+    "global_position": 0.82,
+}
+TYPE_MISMATCH_PENALTY = 0.55</code></pre>
+  <p class="small muted">We also ran every experiment against a second, completely different extractor: a regex template engine in the style of <code>invoice2data</code>, which only says "found" or "not found". Confidence routing catches <b>0%</b> there, and the drift check still catches <b>80.7%</b>.</p>
+</section>
+
+<!-- ═════════════════════════════════════════ STEP 1 -->
+<section id="baseline" class="sec" data-group="How it works" data-title="Step 1 · Learn a baseline">
+  <p class="eyebrow">05 · Step 1 of 4</p>
+  <h2>Learn what <em>normal</em> looks like.</h2>
+  <p>A <b>baseline</b> is a template's habits, learned from its own extraction output. No one writes rules by hand. <code>Pipeline.learn()</code> takes normal documents, shuffles them, learns from 70% and uses the other 30% to set the alarm threshold.</p>
+
+  <div class="scrolly" data-fig="learn">
+    <div class="steps">
+      <div class="step" data-state="split"><span class="step-n">1</span><h4>Split the history</h4><p>300 normal invoices go in: 70% to learn from and 30% held back for calibration. At least 10 documents are required.</p></div>
+      <div class="step" data-state="print"><span class="step-n">2</span><h4>Fingerprint each document</h4><p><code>fingerprint()</code> turns one extraction into plain facts: sections, labels in order, and for each field which label it came from, the value's <b>kind</b> (date, money, id…), its <b>shape</b> (<code>INV-20431</code> becomes <code>A+-9+</code>) and whether it was empty.</p></div>
+      <div class="step" data-state="agg"><span class="step-n">3</span><h4>Count the habits</h4><p><code>learn_baseline()</code> turns the fingerprints into frequencies: <code>Invoice No</code> appears in 100% of documents, <code>PO Number</code> in 75%, and <code>total_amount</code> is always read from <code>Total</code>.</p></div>
+      <div class="step" data-state="rules"><span class="step-n">4</span><h4>Discover value rules</h4><p>For every pair of money fields, it tests whether they add up to a third. For every pair of dates, it tests whether one always comes first. A rule is kept only if it held in <b>≥ 99%</b> of at least <b>20</b> documents that have those fields.</p></div>
+      <div class="step" data-state="thr"><span class="step-n">5</span><h4>Set the threshold</h4><p>Score the held-back clean documents. The threshold is their <b>99.5th percentile + 0.02</b>, with a minimum of 0.04. So normal variation, like a missing optional field, still passes.</p></div>
+    </div>
+    <div class="figure">
+      <div class="learn">
+        <div class="lp lp-split">
+          <div class="docs-grid" aria-hidden="true"></div>
+          <div class="split-legend"><span><i class="sw a"></i>learn · 70%</span><span><i class="sw b"></i>calibrate · 30%</span></div>
+        </div>
+        <div class="lp lp-print">
+<pre class="json"><span class="k">"doc_type"</span>: "invoice",
+<span class="k">"sections"</span>: ["Invoice Details", "Bill To", "Totals"],
+<span class="k">"fields"</span>: {
+  <span class="k">"invoice_number"</span>: {
+    "label": "Invoice No",   <span class="c">← where it was read</span>
+    "kind": "id",
+    "shape": "A+-9+",        <span class="c">← INV-20931</span>
+    "id_pattern": "INV-99999",
+    "null": false
+  },
+  <span class="k">"total_amount"</span>: { "label": "Total", "kind": "money", … }
+}</pre>
+          <p class="no-geo">no x/y · no boxes · no pixels · no fonts</p>
+        </div>
+        <div class="lp lp-agg">
+          <div class="freq"><span>Invoice No</span><i style="--f:1"></i><b>100%</b></div>
+          <div class="freq"><span>Invoice Date</span><i style="--f:1"></i><b>100%</b></div>
+          <div class="freq"><span>Customer</span><i style="--f:1"></i><b>100%</b></div>
+          <div class="freq"><span>Total</span><i style="--f:1"></i><b>100%</b></div>
+          <div class="freq"><span>PO Number</span><i style="--f:.75"></i><b>75%</b></div>
+          <div class="freq dim"><span>Amount Due</span><i style="--f:0"></i><b>0%</b></div>
+          <p class="fig-cap">Labels, bindings, kinds and shapes are all stored as frequencies like these.</p>
+        </div>
+        <div class="lp lp-rules">
+          <div class="rule keep"><code>subtotal + tax = total_amount</code><span class="tally"><b data-to="140">0</b>/140</span><em>kept</em></div>
+          <div class="rule keep"><code>invoice_date ≤ due_date</code><span class="tally"><b data-to="140">0</b>/140</span><em>kept</em></div>
+          <div class="rule drop"><code>tax + total_amount = subtotal</code><span class="tally"><b data-to="0">0</b>/140</span><em>dropped</em></div>
+          <div class="rule drop"><code>due_date ≤ invoice_date</code><span class="tally"><b data-to="0">0</b>/140</span><em>dropped</em></div>
+          <p class="fig-cap">Discovered from data, never declared per template.</p>
+        </div>
+        <div class="lp lp-thr">
+          <svg class="hist" viewBox="0 0 320 180" aria-label="Clean scores cluster near zero; the threshold sits just above them"></svg>
+          <p class="fig-cap">Clean documents score near 0. The threshold (<b>0.040</b> for invoices) sits just above the highest of them.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3>In the code</h3>
+  <div class="walk" data-file="backend/app/drift/fingerprint.py · learn_invariants()">
+    <div class="steps">
+      <div class="step" data-lines="1-5"><h4>Only money fields are summed</h4><p>Kinds come from the baseline, so the search is tiny: a handful of money fields, tried as <code>a + b = c</code> in every combination.</p></div>
+      <div class="step" data-lines="6-9"><h4>Count where it holds</h4><p>Rows where any of the three is empty are skipped. A sum "holds" within 2 paise or 0.5%, whichever is bigger. Kept only at ≥ 20 rows and ≥ 99%.</p></div>
+      <div class="step" data-lines="10-16"><h4>Dates get an order rule</h4><p><code>a ≤ b</code> must hold 99% of the time, and <code>a &lt; b</code> at least half the time, so two always-equal dates don't make a useless rule.</p></div>
+      <div class="step" data-lines="18-22"><h4>Used twice</h4><p><code>violated()</code> checks one document against one rule. It powers the drift score <em>and</em> the release check after a remap.</p></div>
+    </div>
+<pre class="code"><code class="py">money = [n for n, k in kinds.items() if k == "money"]
+for a, b in combinations(money, 2):
+    for c in money:
+        if c in (a, b):
+            continue
+        rows = [(x, y, z) for fp in prints
+                if None not in (x := _num(fp, a), y := _num(fp, b), z := _num(fp, c))]
+        if len(rows) &gt;= INVARIANT_SUPPORT and sum(sum_holds(*r) for r in rows) / len(rows) &gt;= INVARIANT_HOLD:
+            found.append({"type": "sum", "fields": [a, b, c], "support": len(rows)})
+dates = [n for n, k in kinds.items() if k == "date"]
+for a, b in permutations(dates, 2):
+    rows = [(fp["fields"][a]["norm"], fp["fields"][b]["norm"]) for fp in prints
+            if fp["fields"][a]["norm"] and fp["fields"][b]["norm"]]
+    if (len(rows) &gt;= INVARIANT_SUPPORT and sum(x &lt;= y for x, y in rows) / len(rows) &gt;= INVARIANT_HOLD
+            and sum(x &lt; y for x, y in rows) / len(rows) &gt;= 0.5):
+        found.append({"type": "before", "fields": [a, b], "support": len(rows)})
+
+def violated(inv, fp):
+    if inv["type"] == "sum":
+        vals = [_num(fp, n) for n in inv["fields"]]
+        return None if None in vals else not sum_holds(*vals)
+    ...</code></pre>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ STEP 2 -->
+<section id="score" class="sec" data-group="How it works" data-title="Step 2 · Score the drift">
+  <p class="eyebrow">06 · Step 2 of 4</p>
+  <h2>Seven signals, <em>one number.</em></h2>
+  <p><code>scorer.score()</code> compares a document's fingerprint with its baseline. Each signal is a number from 0 to 1, multiplied by a weight and added up. Every signal also writes a plain-English reason, which the reviewer sees.</p>
+
+  <div class="sigtable">
+    <div class="sig"><b>field_set</b><span class="w">0.25</span><p>Expected labels missing, or labels never seen before. Each missing label counts by how common it usually is.</p></div>
+    <div class="sig"><b>binding</b><span class="w">0.25</span><p>A field was read from a label it has <em>never</em> been bound to (under 1% of the baseline).</p></div>
+    <div class="sig"><b>relations</b><span class="w">0.25</span><p>Learned value rules this document breaks. Two broken rules max it out.</p></div>
+    <div class="sig"><b>type</b><span class="w">0.15</span><p>A field holds a different kind of value than usual (a date where money lives).</p></div>
+    <div class="sig"><b>pattern</b><span class="w">0.15</span><p>A value's shape or identifier format was never seen for that field.</p></div>
+    <div class="sig"><b>order</b><span class="w">0.15</span><p>Sections added or removed, or labels out of their usual order (a Kendall distance).</p></div>
+    <div class="sig"><b>nulls</b><span class="w">0.05</span><p>Fields that are almost always there (over 95%) came back empty.</p></div>
+  </div>
+  <p class="small muted">Counts like "how many fields have a strange format" <b>saturate at 3</b>: one odd field is already strong evidence, and a wide template can't dilute it.</p>
+
+  <h3>Try it: the drift meter</h3>
+  <p>Pick a change. The values are modelled on our test documents (invoice template, threshold 0.040).</p>
+  <div class="meter" id="meter">
+    <div class="meter-tabs" role="tablist">
+      <button role="tab" data-preset="clean" class="on">Normal document</button>
+      <button role="tab" data-preset="swap">Labels swapped</button>
+      <button role="tab" data-preset="reuse">Label reused</button>
+      <button role="tab" data-preset="section">Section redesigned</button>
+      <button role="tab" data-preset="format">Date format changed</button>
+    </div>
+    <div class="meter-body">
+      <div class="meter-rows"></div>
+      <div class="meter-total">
+        <div class="mt-head"><span>drift score</span><b class="mt-val mono">0.000</b></div>
+        <div class="mt-track"><i class="mt-fill"></i><span class="mt-thr"><em>threshold 0.040</em></span></div>
+        <div class="mt-verdict"><span class="v-pass">✓ Passed · delivered</span><span class="v-hold">⏸ Quarantined</span></div>
+        <ul class="mt-reasons"></ul>
+      </div>
+    </div>
+  </div>
+
+  <h3>In the code</h3>
+  <div class="walk" data-file="backend/app/drift/scorer.py · score()">
+    <div class="steps">
+      <div class="step" data-lines="1-9"><h4>Weights</h4><p>Structure (labels, bindings) and meaning (value rules) get the heavy weights. Missing values get the lightest, since optional fields go missing all the time.</p></div>
+      <div class="step" data-lines="11-14"><h4>Binding check</h4><p>If <code>total_amount</code> was read from <code>Amount Due</code>, a label it has never been bound to, that's counted and explained.</p></div>
+      <div class="step" data-lines="16-17"><h4>Saturation</h4><p>Anomaly counts divide by <code>min(3, fields present)</code> and cap at 1.</p></div>
+      <div class="step" data-lines="19-28"><h4>Weighted sum</h4><p>One number plus reasons. Nothing trained, no model, and it runs in <b>0.14 ms</b>.</p></div>
+      <div class="step" data-lines="30-32"><h4>Calibration</h4><p>The threshold comes from real clean scores, never a guessed constant.</p></div>
+    </div>
+<pre class="code"><code class="py">WEIGHTS = {
+    "field_set": 0.25,  # labels present vs. expected
+    "binding": 0.25,    # field read from a label it was never bound to
+    "type": 0.15,       # value kind differs from the learned kind
+    "pattern": 0.15,    # value format never seen for that field
+    "nulls": 0.05,      # fields missing that are almost always present
+    "order": 0.15,      # section set and label ordering
+    "relations": 0.25,  # learned value invariants this document breaks
+}
+
+for name, f in present.items():
+    if base["fields"][name]["labels"].get(f["label"], 0) &lt; UNSEEN:
+        binding += 1
+        reasons.append(f"{name} was read from '{f['label']}', a label it is never bound to")
+
+def sat(count):
+    return min(1.0, count / min(SATURATE, n_present))
+
+components = {
+    "field_set": field_set,
+    "binding": sat(binding),
+    "type": sat(type_),
+    "pattern": sat(pattern),
+    "relations": min(1.0, broken / 2),
+    "nulls": len(required_missing) / max(len(fields), 1),
+    "order": order,
+}
+total = sum(WEIGHTS[k] * v for k, v in components.items())
+
+def calibrate(clean_scores, margin=0.02, floor=0.04):
+    p995 = quantiles(clean_scores, n=200, method="inclusive")[-1]
+    return round(max(p995 + margin, floor), 4)</code></pre>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ STEP 3 -->
+<section id="gate" class="sec" data-group="How it works" data-title="Step 3 · The hard gate">
+  <p class="eyebrow">07 · Step 3 of 4</p>
+  <h2>A locked door, <em>not a warning light.</em></h2>
+  <p>Most systems attach a "please review" flag and deliver anyway. Ours changes the document's <b>state</b>. Exactly one function writes to the downstream store, <code>_deliver()</code>, and it raises <code>QuarantineViolation</code> for anything that isn't <code>PASSED</code> or <code>RELEASED</code>.</p>
+
+  <div class="scrolly" data-fig="gate">
+    <div class="steps">
+      <div class="step" data-state="in"><span class="step-n">1</span><h4>Screen</h4><p><code>_screen()</code> extracts, fingerprints and scores the document, and saves it as <code>PASSED</code> by default.</p></div>
+      <div class="step" data-state="pass"><span class="step-n">2</span><h4>Under the threshold</h4><p>It is delivered straight away with <code>via="pass"</code>. This is the path for almost every document.</p></div>
+      <div class="step" data-state="hold"><span class="step-n">3</span><h4>Over the threshold</h4><p><code>_hold()</code> sets <code>QUARANTINED</code> and records the score, the threshold and the top reasons in the audit log.</p></div>
+      <div class="step" data-state="block"><span class="step-n">4</span><h4>Try to sneak it out</h4><p>Any code path that calls <code>_deliver()</code> on a held document gets an exception. It's enforced in code, not left to a person to remember.</p></div>
+      <div class="step" data-state="batch"><span class="step-n">5</span><h4>Batches stick together</h4><p>If one document in a batch drifts, its siblings are held too (<code>hold_reason="batch"</code>). They came from the same source at the same time, so a reviewer releases them explicitly.</p></div>
+      <div class="step" data-state="out"><span class="step-n">6</span><h4>The only ways out</h4><p>Approve a remap that passes the release check (<code>RELEASED</code>, then delivered), or reject it (<code>REJECTED</code>, never delivered).</p></div>
+    </div>
+    <div class="figure">
+      <svg class="sm" viewBox="0 0 440 430" aria-label="Document state machine">
+        <path class="e e-pass" d="M220 70 V118 H110 V172" />
+        <path class="e e-hold" d="M220 70 V118 H330 V172" />
+        <path class="e e-deliv" d="M110 220 V334" />
+        <path class="e e-rel" d="M300 220 V270 H240 V334" />
+        <path class="e e-rej" d="M360 220 V334" />
+        <path class="e e-out" d="M178 358 H130" />
+        <path class="e e-block" d="M250 196 H176" />
+        <g class="s s-in" transform="translate(220 46)"><rect x="-74" y="-24" width="148" height="48" rx="24" /><text y="5">new document</text></g>
+        <g class="s s-pass" transform="translate(110 196)"><rect x="-62" y="-24" width="124" height="48" rx="12" /><text y="5">PASSED</text></g>
+        <g class="s s-hold" transform="translate(330 196)"><rect x="-80" y="-24" width="160" height="48" rx="12" /><text y="5">QUARANTINED</text></g>
+        <g class="s s-rel" transform="translate(240 358)"><rect x="-62" y="-24" width="124" height="48" rx="12" /><text y="5">RELEASED</text></g>
+        <g class="s s-rej" transform="translate(372 358)"><rect x="-58" y="-24" width="116" height="48" rx="12" /><text y="5">REJECTED</text></g>
+        <g class="s s-down" transform="translate(76 358)"><rect x="-56" y="-26" width="112" height="52" rx="12" /><text y="-3">downstream</text><text y="13" class="t-sm">_deliver()</text></g>
+        <g class="boom" transform="translate(213 196)"><circle r="16" /><path d="M-6 -6L6 6M6 -6L-6 6" /></g>
+        <text class="boom-t" x="213" y="160">QuarantineViolation</text>
+        <g class="batch" transform="translate(330 250)"><rect x="-24" y="-10" width="14" height="18" rx="3" /><rect x="-7" y="-10" width="14" height="18" rx="3" /><rect x="10" y="-10" width="14" height="18" rx="3" /></g>
+        <text class="lbl l-pass" x="110" y="108">score ≤ threshold</text>
+        <text class="lbl l-hold" x="330" y="108">score &gt; threshold</text>
+        <circle class="gtok" r="9" cx="220" cy="46" />
+      </svg>
+    </div>
+  </div>
+<pre class="code" data-file="backend/app/drift/gate.py"><code class="py">DELIVERABLE = (DocState.PASSED, DocState.RELEASED)
+
+def _deliver(self, doc, values, via):
+    if doc.state not in DELIVERABLE:
+        raise QuarantineViolation(f"document {doc.id} is {doc.state.value}; it cannot be delivered")
+    self.s.add(DownstreamRecord(document_id=doc.id, doc_type=doc.doc_type, values=values, via=via))
+    self._audit(doc.id, "delivered", {"via": via})</code></pre>
+</section>
+
+<!-- ═════════════════════════════════════════ STEP 4 -->
+<section id="remap" class="sec" data-group="How it works" data-title="Step 4 · One-off remap">
+  <p class="eyebrow">08 · Step 4 of 4</p>
+  <h2>A free AI proposes. <em>A human decides.</em></h2>
+  <p>For a held document, <code>remap.py</code> asks a language model one question: <b>in this document, which label now carries each template field?</b> The model sees the baseline schema (usual labels, kinds, formats, example values), every labelled line of this document, and the reasons it was held. It never sees any earlier remap, and nothing it says is saved for reuse.</p>
+
+  <div class="scrolly" data-fig="loop">
+    <div class="steps">
+      <div class="step" data-state="ctx"><span class="step-n">1</span><h4>Build the context</h4><p><code>RemapContext.build()</code> packs the schema, the observed lines and up to 12 drift reasons.</p></div>
+      <div class="step" data-state="propose"><span class="step-n">2</span><h4>Propose, on a leash</h4><p>The output schema is rebuilt for <em>this</em> document. <code>field</code> must be one of the template's fields and <code>label</code> one of the labels actually printed on it, both as <code>Literal</code> types. The model can't invent a label.</p></div>
+      <div class="step" data-state="validate"><span class="step-n">3</span><h4>Validate</h4><p><code>validate()</code> checks that every field is mapped, no label is used twice, and every label exists.</p></div>
+      <div class="step" data-state="retry"><span class="step-n">4</span><h4>Retry with feedback</h4><p>Problems go back into the prompt: "your previous answer had these problems; fix them". A LangGraph loop allows at most <b>3 attempts</b>. On average it needed 1.23.</p></div>
+      <div class="step" data-state="human"><span class="step-n">5</span><h4>A human approves or edits</h4><p>The reviewer sees each field, the label the model picked, its confidence and a one-line reason, and can change any of them, or skip the AI and map by hand.</p></div>
+      <div class="step" data-state="once"><span class="step-n">6</span><h4>Used once, for one document</h4><p>The approved mapping becomes <code>doc.patch</code>. The template isn't changed and there's no library of patches. The next drifted document starts from scratch.</p></div>
+    </div>
+    <div class="figure">
+      <svg class="loop" viewBox="0 0 440 430" aria-label="LangGraph remap loop">
+        <path class="le le-1" d="M220 60 V104" />
+        <path class="le le-2" d="M220 156 V200" />
+        <path class="le le-retry" d="M300 226 C392 226 392 130 300 130" />
+        <path class="le le-3" d="M220 252 V296" />
+        <path class="le le-4" d="M220 348 V374" />
+        <g class="n n-ctx" transform="translate(220 38)"><rect x="-90" y="-22" width="180" height="44" rx="22" /><text y="5">RemapContext</text></g>
+        <g class="n n-propose" transform="translate(220 130)"><rect x="-80" y="-26" width="160" height="52" rx="12" /><text y="-3">propose</text><text y="13" class="t-sm">qwen2.5:7b · local</text></g>
+        <g class="n n-validate" transform="translate(220 226)"><rect x="-80" y="-26" width="160" height="52" rx="12" /><text y="-3">validate</text><text y="13" class="t-sm">labels · coverage · dupes</text></g>
+        <g class="n n-human" transform="translate(220 322)"><rect x="-90" y="-26" width="180" height="52" rx="12" /><text y="-3">reviewer</text><text y="13" class="t-sm">approve · edit · reject</text></g>
+        <g class="n n-once" transform="translate(220 398)"><rect x="-104" y="-22" width="208" height="44" rx="22" /><text y="5">doc.patch · this doc only</text></g>
+        <text class="retry-t" x="392" y="172">errors and</text><text class="retry-t" x="392" y="188">attempts &lt; 3</text>
+        <g class="leash" transform="translate(64 130)"><rect x="-56" y="-44" width="112" height="88" rx="10" /><text y="-22" class="t-sm">label ∈ {</text><text y="-4" class="t-mono">"Amount Due"</text><text y="12" class="t-mono">"Total"</text><text y="28" class="t-mono">"Tax", … }</text></g>
+        <circle class="ltok" r="8" cx="220" cy="38" />
+      </svg>
+    </div>
+  </div>
+
+<pre class="code" data-file="backend/app/drift/remap.py"><code class="py">def constrained_output(ctx):
+    fields = tuple(dict.fromkeys(s["field"] for s in ctx.schema))
+    labels = tuple(dict.fromkeys(o["label"] for o in ctx.observed))
+    mapping = create_model(
+        "FieldMapping",
+        field=(Literal[fields], Field(description="Template field name")),
+        label=(Optional[Literal[labels]], Field(description="Label in THIS document ...")),
+        confidence=(float, Field(ge=0, le=1)),
+        reason=(str, Field(description="One short sentence citing the evidence")),
+    )
+    return create_model("RemapOutput", mappings=(list[mapping], ...), summary=(str, ...))</code></pre>
+
+  <div class="callout note"><b>Free models only.</b> Local Ollama (<code>qwen2.5:7b</code>) by default. OpenRouter is allowed only for models ending in <code>:free</code>, and <code>ChatLLM</code> refuses anything else in code. The AI runs <b>only</b> on held documents, never on the normal flow.</div>
+</section>
+
+<!-- ═════════════════════════════════════════ RELEASE -->
+<section id="release" class="sec" data-group="How it works" data-title="The release check">
+  <p class="eyebrow">09 · The release check</p>
+  <h2>The same rules, <em>checked twice.</em></h2>
+  <p>Approval isn't the end. <code>Pipeline.decide()</code> re-extracts the document with the patch, fingerprints the new values and runs <code>release_issues()</code>: the <b>same learned rules</b> that raised the alarm. If the AI or the human mapped something wrong, the numbers stop adding up, and the release is blocked.</p>
+
+  <div class="rc">
+    <div class="rc-col ok">
+      <p class="rc-h">Patch A · correct</p>
+      <div class="rc-map"><code>subtotal</code><span>→</span><code>Subtotal</code></div>
+      <div class="rc-map"><code>tax</code><span>→</span><code>Tax</code></div>
+      <div class="rc-map"><code>total_amount</code><span>→</span><code>Amount Due</code></div>
+      <div class="rc-eq"><span class="mono">10,576 + 1,904 = 12,480</span><b>✓ Released</b></div>
+    </div>
+    <div class="rc-col no">
+      <p class="rc-h">Patch B · wrong</p>
+      <div class="rc-map"><code>subtotal</code><span>→</span><code>Subtotal</code></div>
+      <div class="rc-map"><code>tax</code><span>→</span><code>Tax</code></div>
+      <div class="rc-map bad"><code>total_amount</code><span>→</span><code>Total</code></div>
+      <div class="rc-eq"><span class="mono">10,576 + 1,904 ≠ 10,576</span><b>✕ ReleaseBlocked</b></div>
+    </div>
+  </div>
+  <ul class="checks">
+    <li><b>Kinds</b>: each value is the kind of value the field usually holds.</li>
+    <li><b>Identifier formats</b>: an invoice number still looks like <code>INV-99999</code>.</li>
+    <li><b>Learned rules</b>: sums add up, dates are in order.</li>
+    <li><b>Required fields</b>: nothing that is always present came back empty.</li>
+    <li><b>Harmless changes pass</b>: a new date <em>display</em> format is fine, because values are delivered normalized.</li>
+  </ul>
+  <p>A blocked proposal stays open to edit. A reviewer <em>can</em> override the checks, but only with a written note, and the override is recorded in the audit log (<code>checks_overridden</code>).</p>
+</section>
+
+<!-- ═════════════════════════════════════════ ARCHITECTURE -->
+<section id="architecture" class="sec" data-group="Under the hood" data-title="Architecture">
+  <p class="eyebrow">10 · Architecture</p>
+  <h2>Small pieces, <em>one direction.</em></h2>
+  <p>Everything is plain Python modules behind one FastAPI app, with one SQLite file for state. Hover or tap a box to see what it does.</p>
+  <div class="arch">
+    <div class="arch-scroll">
+    <svg class="arch-svg" viewBox="0 0 1000 560" role="img" aria-label="Architecture diagram">
+      <g class="wires">
+        <path class="wire" d="M150 90 H330" />
+        <path class="wire" d="M415 128 V215 H470" />
+        <path class="wire" d="M650 215 H702" />
+        <path class="wire" d="M560 241 V290 H170 V329" />
+        <path class="wire" d="M560 290 H385 V329" />
+        <path class="wire" d="M560 241 V329" />
+        <path class="wire" d="M560 290 H760 V329" />
+        <path class="wire ai" d="M840 355 H870" />
+        <path class="wire" d="M760 237 V250 H880 V440 H720 V448" />
+        <path class="wire" d="M560 381 V448" />
+        <path class="wire dash" d="M150 480 H400" />
+      </g>
+      <g class="an" data-k="ui" transform="translate(80 90)"><rect x="-70" y="-38" width="140" height="76" rx="16" /><text y="-6">Review console</text><text y="14" class="t-sm">React · Vite · :5173</text></g>
+      <g class="an" data-k="api" transform="translate(415 90)"><rect x="-85" y="-38" width="170" height="76" rx="16" /><text y="-6">FastAPI</text><text y="14" class="t-sm">drift/api.py · :8000</text></g>
+      <g class="an core" data-k="pipe" transform="translate(560 215)"><rect x="-90" y="-26" width="180" height="52" rx="14" /><text y="-2">Pipeline</text><text y="14" class="t-sm">drift/gate.py</text></g>
+      <g class="an" data-k="extract" transform="translate(170 355)"><rect x="-80" y="-26" width="160" height="52" rx="14" /><text y="-2">extract.py</text><text y="14" class="t-sm">the extractor</text></g>
+      <g class="an" data-k="fp" transform="translate(385 355)"><rect x="-90" y="-26" width="180" height="52" rx="14" /><text y="-2">fingerprint.py</text><text y="14" class="t-sm">step 1 · baseline</text></g>
+      <g class="an" data-k="score" transform="translate(560 355)"><rect x="-70" y="-26" width="140" height="52" rx="14" /><text y="-2">scorer.py</text><text y="14" class="t-sm">step 2 · score</text></g>
+      <g class="an" data-k="remap" transform="translate(760 355)"><rect x="-80" y="-26" width="160" height="52" rx="14" /><text y="-2">remap.py</text><text y="14" class="t-sm">step 4 · LangGraph</text></g>
+      <g class="an ai" data-k="llm" transform="translate(930 355)"><rect x="-60" y="-26" width="120" height="52" rx="14" /><text y="-2">Ollama</text><text y="14" class="t-sm">qwen2.5:7b</text></g>
+      <g class="an db" data-k="db" transform="translate(560 480)"><rect x="-160" y="-32" width="320" height="64" rx="16" /><text y="-6">SQLite · db.py</text><text y="14" class="t-sm">baselines · documents · proposals · downstream · audit</text></g>
+      <g class="an" data-k="scripts" transform="translate(80 480)"><rect x="-70" y="-30" width="140" height="60" rx="16" /><text y="-4">scripts/</text><text y="14" class="t-sm">evidence · evals</text></g>
+      <g class="an gatebox" data-k="gate" transform="translate(760 215)"><rect x="-58" y="-22" width="116" height="44" rx="22" /><text y="5">_deliver() 🔒</text></g>
+      <circle class="pulse" r="5" /><circle class="pulse" r="5" /><circle class="pulse" r="5" />
+    </svg>
+    </div>
+    <div class="arch-info" aria-live="polite">
+      <p class="ai-k">Pipeline · drift/gate.py</p>
+      <p class="ai-d">The conductor. <code>learn()</code>, <code>ingest()</code>, <code>ingest_batch()</code>, <code>propose()</code>, <code>decide()</code>. It owns the state machine and the only path to downstream.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ LIFECYCLE -->
+<section id="lifecycle" class="sec" data-group="Under the hood" data-title="A document, end to end">
+  <p class="eyebrow">11 · A document, end to end</p>
+  <h2>Follow <em>one invoice</em> through the system.</h2>
+  <p>Scroll to play the sequence. It shows a drifted invoice being sent, held, remapped, approved and released.</p>
+  <div class="seq-wrap">
+    <svg class="seq" viewBox="0 0 900 640" role="img" aria-label="Sequence diagram of a drifted document">
+      <g class="life"><text x="90" y="28">Console</text><line x1="90" y1="44" x2="90" y2="624" /></g>
+      <g class="life"><text x="270" y="28">FastAPI</text><line x1="270" y1="44" x2="270" y2="624" /></g>
+      <g class="life"><text x="450" y="28">Pipeline</text><line x1="450" y1="44" x2="450" y2="624" /></g>
+      <g class="life"><text x="630" y="28">SQLite</text><line x1="630" y1="44" x2="630" y2="624" /></g>
+      <g class="life"><text x="810" y="28">Ollama</text><line x1="810" y1="44" x2="810" y2="624" /></g>
+      <g class="msg"><path d="M90 80 H270" /><text x="180" y="72">POST /documents</text></g>
+      <g class="msg"><path d="M270 116 H450" /><text x="360" y="108">ingest()</text></g>
+      <g class="msg self"><path d="M450 140 h36 v26 h-36" /><text x="496" y="158" class="l">extract → fingerprint → score = 0.393</text></g>
+      <g class="msg warm"><path d="M450 206 H630" /><text x="540" y="198">QUARANTINED + audit</text></g>
+      <g class="msg back"><path d="M270 242 H90" /><text x="180" y="234">201 · held</text></g>
+      <g class="msg"><path d="M90 290 H270" /><text x="180" y="282">POST …/remap</text></g>
+      <g class="msg"><path d="M270 326 H450" /><text x="360" y="318">propose()</text></g>
+      <g class="msg ai"><path d="M450 362 H810" /><text x="630" y="354">schema-constrained prompt</text></g>
+      <g class="msg ai back"><path d="M810 398 H450" /><text x="630" y="390">mapping + reasons (≤ 3 tries)</text></g>
+      <g class="msg"><path d="M450 434 H630" /><text x="540" y="426">RemapProposal · pending</text></g>
+      <g class="msg"><path d="M90 482 H270" /><text x="180" y="474">POST …/decision</text></g>
+      <g class="msg self"><path d="M450 506 h36 v26 h-36" /><text x="496" y="524" class="l">re-extract with patch → release_issues() = []</text></g>
+      <g class="msg good"><path d="M450 572 H630" /><text x="540" y="564">RELEASED → DownstreamRecord</text></g>
+      <g class="msg back good"><path d="M270 608 H90" /><text x="180" y="600">200 · released</text></g>
+    </svg>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ DATA -->
+<section id="data" class="sec" data-group="Under the hood" data-title="Data model">
+  <p class="eyebrow">12 · Data model</p>
+  <h2>Five tables, <em>one file.</em></h2>
+  <p>SQLAlchemy models in <code>backend/app/db.py</code>. JSON columns hold fingerprints and extractions, so the schema stays small.</p>
+  <div class="tables">
+    <div class="tbl"><h4>baselines</h4><ul><li><b>doc_type</b></li><li>fingerprint <i>json</i></li><li>threshold <i>float</i></li><li>n_docs</li><li>calibration <i>json</i></li><li>active <i>bool</i></li></ul><p>One active row per template. Relearning deactivates the old one.</p></div>
+    <div class="tbl hot"><h4>documents</h4><ul><li><b>id</b></li><li>text</li><li>state <i>PASSED · QUARANTINED · RELEASED · REJECTED</i></li><li>extraction · fingerprint · drift <i>json</i></li><li>patch <i>json</i></li><li>batch_id · hold_reason</li></ul><p>Every document ever screened, with its score and reasons.</p></div>
+    <div class="tbl"><h4>remap_proposals</h4><ul><li><b>id</b> → document</li><li>mapping <i>json</i></li><li>model · summary</li><li>status <i>pending · approved · edited · rejected</i></li><li>final_mapping · reviewer · note</li></ul><p>What the AI (or a human) proposed, and what was decided.</p></div>
+    <div class="tbl"><h4>downstream_records</h4><ul><li><b>document_id</b> <i>unique</i></li><li>values <i>json</i></li><li>via <i>pass · release · batch_release</i></li></ul><p>Stands in for the ERP. Only <code>_deliver()</code> writes here.</p></div>
+    <div class="tbl"><h4>audit_events</h4><ul><li>document_id</li><li>event</li><li>detail <i>json</i></li><li>ts</li></ul><p><code>quarantined</code>, <code>remap_proposed</code>, <code>release_blocked</code>, <code>checks_overridden</code>, <code>released</code>, <code>delivered</code>…</p></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ API -->
+<section id="api" class="sec" data-group="Under the hood" data-title="API reference">
+  <p class="eyebrow">13 · API reference</p>
+  <h2>The <em>endpoints.</em></h2>
+  <p>Served by FastAPI from <code>drift/api.py</code>. Gate errors come back as 4xx with the reason. A blocked release returns the list of failed checks.</p>
+  <div class="api">
+    <div class="ep"><span class="m get">GET</span><code>/doc-types</code><p>Templates the system knows and their fields.</p></div>
+    <div class="ep"><span class="m post">POST</span><code>/baselines/{doc_type}/learn</code><p>Learn and calibrate a baseline from normal documents.</p></div>
+    <div class="ep"><span class="m get">GET</span><code>/baselines</code><p>Active baselines: fields, invariants, threshold.</p></div>
+    <div class="ep"><span class="m post">POST</span><code>/documents</code><p>Screen one document. Returns it <code>PASSED</code> (delivered) or <code>QUARANTINED</code>.</p></div>
+    <div class="ep"><span class="m post">POST</span><code>/batches</code><p>Screen documents together. One drift holds the batch.</p></div>
+    <div class="ep"><span class="m get">GET</span><code>/documents?state=&amp;doc_type=</code><p>List documents, newest first.</p></div>
+    <div class="ep"><span class="m get">GET</span><code>/documents/{id}</code><p>Full detail: extraction, score, reasons, proposals, audit trail.</p></div>
+    <div class="ep"><span class="m post">POST</span><code>/documents/{id}/remap</code><p>Ask the AI for a proposal, or open a manual one.</p></div>
+    <div class="ep"><span class="m post">POST</span><code>/proposals/{id}/decision</code><p><code>approve</code> · <code>edit</code> · <code>reject</code>, with optional override and note.</p></div>
+    <div class="ep"><span class="m post">POST</span><code>/documents/{id}/release</code><p>Release a sibling held only by its batch.</p></div>
+    <div class="ep"><span class="m get">GET</span><code>/downstream</code><p>What has actually been delivered.</p></div>
+    <div class="ep"><span class="m get">GET</span><code>/llm</code> · <code>/stats</code><p>Remap model status, and counts per state.</p></div>
+    <div class="ep"><span class="m post">POST</span><code>/demo/documents</code> · <code>/demo/batches</code><p>Generate a synthetic document with a chosen kind of drift.</p></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ CODE MAP -->
+<section id="codemap" class="sec" data-group="Under the hood" data-title="Code map">
+  <p class="eyebrow">14 · Code map</p>
+  <h2>Where <em>everything</em> lives.</h2>
+  <p>About 2,700 lines of backend Python. The bar shows each file's size.</p>
+  <div class="tree">
+    <div class="tf dir">backend/app/</div>
+    <div class="tf" style="--l:44"><span>main.py</span><i></i><p>FastAPI app, database session, LLM wiring</p></div>
+    <div class="tf" style="--l:141"><span>db.py</span><i></i><p>SQLite models: the five tables and <code>DocState</code></p></div>
+    <div class="tf dir">backend/app/drift/</div>
+    <div class="tf" style="--l:134"><span>doctypes.py</span><i></i><p>Invoice, purchase order and utility bill templates</p></div>
+    <div class="tf" style="--l:297"><span>corpus.py</span><i></i><p>Synthetic documents and the 8 kinds of drift</p></div>
+    <div class="tf" style="--l:147"><span>extract.py</span><i></i><p>The template extractor we protect (unchanged)</p></div>
+    <div class="tf" style="--l:59"><span>extract_regex.py</span><i></i><p>A second extractor, regex engine style</p></div>
+    <div class="tf" style="--l:113"><span>values.py</span><i></i><p>Value kinds, shapes, ID patterns, normalizing</p></div>
+    <div class="tf hot" style="--l:152"><span>fingerprint.py</span><i></i><p><b>Step 1</b>: fingerprints, baselines, invariants</p></div>
+    <div class="tf hot" style="--l:165"><span>scorer.py</span><i></i><p><b>Step 2</b>: drift score, calibration, release checks</p></div>
+    <div class="tf hot" style="--l:282"><span>gate.py</span><i></i><p><b>Step 3</b>: the pipeline, state machine and <code>_deliver()</code></p></div>
+    <div class="tf hot" style="--l:378"><span>remap.py</span><i></i><p><b>Step 4</b>: LangGraph loop, constrained schema, free LLM client</p></div>
+    <div class="tf" style="--l:270"><span>api.py</span><i></i><p>HTTP endpoints</p></div>
+    <div class="tf" style="--l:172"><span>experiment.py</span><i></i><p>Detection vs confidence routing experiment</p></div>
+    <div class="tf" style="--l:149"><span>remap_eval.py</span><i></i><p>Scores AI remaps against ground truth</p></div>
+    <div class="tf" style="--l:224"><span>independent*.py</span><i></i><p>AI-written test corpus from a different model family</p></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ CONSOLE -->
+<section id="console" class="sec" data-group="Under the hood" data-title="The review console">
+  <p class="eyebrow">15 · The review console</p>
+  <h2>Where a human <em>signs off.</em></h2>
+  <p>A React app in <code>ui/</code> that polls the API every few seconds. It's the only place a held document can be released.</p>
+  <div class="screens">
+    <div class="scr">
+      <div class="scr-bar"><i></i><i></i><i></i><span>Overview</span></div>
+      <div class="scr-body">
+        <div class="scr-tiles"><span>Passed<b>0</b></span><span class="hot">Held<b>6</b></span><span>Released<b>2</b></span><span class="deep">Delivered<b>2</b></span></div>
+        <p>Learn or relearn baselines, send a test document with a chosen drift, and check the remap model's status.</p>
+      </div>
+    </div>
+    <div class="scr">
+      <div class="scr-bar"><i></i><i></i><i></i><span>Document</span></div>
+      <div class="scr-body">
+        <div class="scr-score"><i></i><em></em></div>
+        <ul class="scr-reasons"><li>expected label 'Invoice Date' is missing</li><li>unseen label 'Pay By'</li><li>invoice_date was read from 'Pay By'</li></ul>
+        <p>The drift score next to its threshold, every component and reason, and the document with mapped lines highlighted.</p>
+      </div>
+    </div>
+    <div class="scr">
+      <div class="scr-bar"><i></i><i></i><i></i><span>Remap</span></div>
+      <div class="scr-body">
+        <div class="scr-map"><code>invoice_date</code><span>→</span><code>Billing Date</code></div>
+        <div class="scr-map"><code>due_date</code><span>→</span><code>Pay By</code></div>
+        <div class="scr-btns"><span class="b1">Approve</span><span>Edit</span><span>Reject</span></div>
+        <p>Propose with the AI or map by hand. Blocked releases show exactly which check failed.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ TESTS -->
+<section id="tests" class="sec" data-group="Under the hood" data-title="Tests & guarantees">
+  <p class="eyebrow">16 · Tests &amp; guarantees</p>
+  <h2><em>70 tests</em>, all green.</h2>
+  <p>The claims that matter most are written down as tests in <code>backend/tests/</code>, so a future change can't quietly break them.</p>
+  <div class="guar">
+    <div class="g"><span class="gc">✓</span><p>Held documents are never delivered; delivery raises.</p><code>test_gate_refuses_to_deliver_quarantined</code></div>
+    <div class="g"><span class="gc">✓</span><p>A patch is used for its own document only.</p><code>test_remaps_are_one_off</code></div>
+    <div class="g"><span class="gc">✓</span><p>A wrong remap is blocked by the learned rules and stays open.</p><code>test_wrong_remap_is_blocked_at_release</code></div>
+    <div class="g"><span class="gc">✓</span><p>Overrides need a note and are audited.</p><code>test_override_needs_a_note_and_is_audited</code></div>
+    <div class="g"><span class="gc">✓</span><p>One drifted document holds its batch.</p><code>test_one_drifted_document_holds_its_batch</code></div>
+    <div class="g"><span class="gc">✓</span><p>No geometry, pixel or font keys anywhere in a fingerprint.</p><code>test_scorer_uses_no_layout_geometry</code></div>
+    <div class="g"><span class="gc">✓</span><p>Value rules are discovered, not declared.</p><code>test_baseline_learns_value_invariants</code></div>
+    <div class="g"><span class="gc">✓</span><p>A reused label read at ≥ 0.95 confidence is still flagged.</p><code>test_label_reuse_with_confident_wrong_value_is_flagged</code></div>
+    <div class="g"><span class="gc">✓</span><p>The AI's output can only name labels in the document.</p><code>test_constrained_output_only_allows_document_labels</code></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ RESULTS -->
+<section id="results" class="sec dark" data-group="Results" data-title="Headline numbers">
+  <p class="eyebrow">17 · Results</p>
+  <h2>The <em>numbers.</em></h2>
+  <p>About 25,000 synthetic test documents: three templates, eight kinds of redesign, five random seeds and two different extractors. Plus 41 redesigns written by an independent AI. Every number below can be regenerated with the scripts in <code>scripts/</code>.</p>
+  <div class="big-stats">
+    <div class="bs"><b data-count="94.5" data-dec="1">0</b><span>%</span><p>documents with a wrong value <b>caught</b> (template extractor)</p><em>confidence routing: 42.4%</em></div>
+    <div class="bs"><b data-count="92.8" data-dec="1">0</b><span>%</span><p><b>high-confidence</b> wrong values caught</p><em>the ones routing can't see</em></div>
+    <div class="bs"><b data-count="2.4" data-dec="1">0</b><span>%</span><p>redesigned docs still delivering a wrong value</p><em>down from 43.5%</em></div>
+    <div class="bs"><b data-count="0" data-dec="0">0</b><span>%</span><p>normal documents falsely quarantined</p><em>7,500 of them, 5 seeds</em></div>
+  </div>
+</section>
+
+<section id="detection" class="sec" data-group="Results" data-title="Detection vs confidence">
+  <p class="eyebrow">18 · Detection vs confidence routing</p>
+  <h2>Twice as many <em>caught.</em></h2>
+  <p>Per template and seed: 300 normal documents to learn, 150 to calibrate, 500 more to measure false alarms, and 700 redesigned ones spread over eight kinds of change. A <b>silent error</b> is a non-empty value that differs from the truth. Mean of 5 seeds.</p>
+  <div class="chart" id="det">
+    <div class="chart-tabs" role="tablist"><button class="on" data-x="template">Template extractor</button><button data-x="regex">Regex extractor</button></div>
+    <div class="legend"><span><i class="sw s-cr"></i>Confidence routing @ 0.8</span><span><i class="sw s-dq"></i>Drift quarantine</span></div>
+    <div class="bars"></div>
+  </div>
+  <h3>Per kind of redesign</h3>
+  <p>Template extractor, seed 0. Share of documents with a wrong value that the drift check catches.</p>
+  <div class="scen">
+    <div class="sc"><span>Label renamed + line inserted</span><i style="--v:100"></i><b>100%</b></div>
+    <div class="sc"><span>Labels swapped</span><i style="--v:100"></i><b>100%</b></div>
+    <div class="sc"><span>Section redesigned</span><i style="--v:100"></i><b>100%</b></div>
+    <div class="sc"><span>Field moved</span><i style="--v:100"></i><b>100%</b></div>
+    <div class="sc"><span>Format changed</span><i style="--v:100"></i><b>100%</b></div>
+    <div class="sc"><span>Extra line appended</span><i style="--v:100"></i><b>100%</b></div>
+    <div class="sc"><span>Label renamed</span><i style="--v:100"></i><b>100%</b></div>
+    <div class="sc warm"><span>Old label reused <em>· routing: 0%</em></span><i style="--v:78.5"></i><b>78.5%</b></div>
+  </div>
+</section>
+
+<section id="sweep" class="sec" data-group="Results" data-title="Why confidence can't win">
+  <p class="eyebrow">19 · Why confidence can't win</p>
+  <h2>There's a <em>ceiling.</em></h2>
+  <p>Maybe 0.8 is just the wrong cut-off? We swept it. Raising the threshold helps until about <b>72%</b>. The rest are exact-label matches on a reused label, which get the extractor's <em>highest</em> confidence. The only threshold that catches them, 0.99, sends <b>every</b> normal document to review.</p>
+  <div class="sweep">
+    <svg viewBox="0 0 640 340" role="img" aria-label="Confidence threshold sweep chart"></svg>
+    <div class="legend"><span><i class="sw s-cr"></i>Routing: wrong-value docs caught</span><span><i class="sw s-fp"></i>Routing: clean docs sent to review</span><span><i class="sw s-dq"></i>Drift quarantine: caught, 0 clean sent</span></div>
+  </div>
+  <h3>Our own threshold trade-off</h3>
+  <p>Scaling the drift threshold away from its calibrated value (seed 0):</p>
+  <div class="tt-wrap">
+  <table class="tt">
+    <thead><tr><th>threshold ×</th><th>wrong-value docs caught</th><th>false quarantine</th><th>harmless drift held</th></tr></thead>
+    <tbody>
+      <tr><td>0.5</td><td>100%</td><td class="bad">15.9%</td><td>100%</td></tr>
+      <tr class="cal"><td>1.0 <em>calibrated</em></td><td>93.9%</td><td>0%</td><td>69.6%</td></tr>
+      <tr><td>2.0</td><td>85.2%</td><td>0%</td><td>66.8%</td></tr>
+      <tr><td>4.0</td><td>72.0%</td><td>0%</td><td>5.1%</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="ablation" class="sec" data-group="Results" data-title="What matters most">
+  <p class="eyebrow">20 · Ablation</p>
+  <h2>The learned rules <em>do the heavy lifting.</em></h2>
+  <p>We switched off one signal at a time, recalibrated and re-ran. The structure signals overlap (any one of them catches relabelling). The <b>high-confidence</b> errors depend on the value-level signals learned from the template's history.</p>
+  <div class="abl">
+    <div class="ab full"><span>Full system</span><i style="--v:92.1"></i><b>92.1%</b></div>
+    <div class="ab hit"><span>without value rules</span><i style="--v:77.6"></i><b>77.6%</b></div>
+    <div class="ab hit"><span>without format / ID pattern</span><i style="--v:81.1"></i><b>81.1%</b></div>
+    <div class="ab"><span>without label set</span><i style="--v:91.8"></i><b>91.8%</b></div>
+    <div class="ab"><span>without binding, kind, nulls or order</span><i style="--v:92.1"></i><b>92.1%</b></div>
+  </div>
+  <p class="small muted">High-confidence wrong values caught. The axis starts at 60% so the gaps are visible. False quarantine stayed at 0% in every variant.</p>
+</section>
+
+<section id="remap-results" class="sec" data-group="Results" data-title="Remap results">
+  <p class="eyebrow">21 · Remap results</p>
+  <h2>The AI makes mistakes. <em>None get out.</em></h2>
+  <p>We sent held documents through step 4 unchanged: a free 7B model on a laptop CPU, temperature 0. Each outcome was scored against the truth.</p>
+  <div class="stack-chart">
+    <div class="stk"><p>Synthetic · 30 held docs</p><div class="stk-bar" style="--n:30"><i class="acc" style="--v:18"><b>18</b></i><i class="cau" style="--v:12"><b>12</b></i></div><div class="stk-l"><span><b>18</b> correct &amp; released</span><span><b>12</b> wrong, blocked</span><span class="z"><b>0</b> leaked</span></div></div>
+    <div class="stk"><p>Independent · 41 held docs</p><div class="stk-bar" style="--n:41"><i class="acc" style="--v:36"><b>36</b></i><i class="cau" style="--v:5"><b>5</b></i></div><div class="stk-l"><span><b>36</b> correct &amp; released</span><span><b>5</b> wrong, blocked</span><span class="z"><b>0</b> leaked</span></div></div>
+    <div class="legend"><span><i class="sw s-acc"></i>Fully correct, released</span><span><i class="sw s-cau"></i>Wrong, blocked by the release check</span></div>
+  </div>
+  <div class="grid-4">
+    <div class="mini num"><b>95.5%</b><p>fields mapped right (synthetic)</p></div>
+    <div class="mini num"><b>97.0%</b><p>fields mapped right (independent)</p></div>
+    <div class="mini num"><b>1.23</b><p>average attempts, 0 schema failures</p></div>
+    <div class="mini num"><b>~50 s</b><p>median per held doc on a CPU laptop</p></div>
+  </div>
+  <p>A small free model gets most fields right but not always whole documents. That's fine: the safety property doesn't depend on the model being smart, because the same rules that caught the drift reject a patch that breaks them. A bigger model would raise the acceptance rate, not the safety.</p>
+</section>
+
+<section id="independent" class="sec" data-group="Results" data-title="Independent test set">
+  <p class="eyebrow">22 · Independent test set</p>
+  <h2>Redesigns we <em>didn't write.</em></h2>
+  <p>Worry: maybe the detector only catches the kinds of drift we invented. So an AI from a different family (<code>llama3.1:8b</code>) played the vendor. It got the original document, the true values and a brief like "new billing system" or "some old labels kept but meaning changed". It never saw the detector. Every output was checked mechanically: 45 generated, <b>41 kept</b>.</p>
+  <div class="ind">
+    <div class="ind-c"><b>41 / 41</b><p>redesigns quarantined (both extractors)</p></div>
+    <div class="ind-c"><b>4 / 4</b><p>documents with wrong values caught</p></div>
+    <div class="ind-c"><b>0</b><p>wrong values delivered</p></div>
+    <div class="ind-c"><b>36 / 41</b><p>remapped correctly; the other 5 blocked</p></div>
+  </div>
+  <div class="callout note"><b>Honest note.</b> The AI's redesigns were mostly obvious relabelling, which also lowers extractor confidence, so confidence routing caught those same 4. The subtle "reused label" case that defeats confidence routing is shown by the main synthetic experiment.</div>
+</section>
+
+<section id="limits" class="sec" data-group="Results" data-title="Limits">
+  <p class="eyebrow">23 · Limits</p>
+  <h2>What we <em>haven't</em> shown yet.</h2>
+  <div class="limits">
+    <div class="lim"><b>Synthetic documents</b><p>Text in <code>Label: value</code> form, not scanned PDFs. The method works on extraction output, so OCR is out of scope, but a pilot on real data with a real layout change is the strongest next step.</p></div>
+    <div class="lim"><b>It plays it safe</b><p>About 70% of harmless layout changes are held anyway. They're cleared by the same remap step, often with one click.</p></div>
+    <div class="lim"><b>The last 2.4%</b><p>A reused date or count label where the new value has the same format, a normal range and still satisfies the learned order. Nothing at the text level can tell these apart.</p></div>
+    <div class="lim"><b>Same authors</b><p>We wrote both the synthetic corpus and the detector. The independent AI-written set addresses this, partly.</p></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════════════════ NOVELTY -->
+<section id="novelty" class="sec" data-group="Why it's new" data-title="Novelty">
+  <p class="eyebrow">24 · Novelty</p>
+  <h2>The pieces exist. <em>This combination doesn't.</em></h2>
+  <p>Drift detection, quarantines, and LLMs for field mapping each exist somewhere. Our prior-art search didn't find them wired together like this:</p>
+  <div class="cmp">
+    <div class="cmp-h"><span></span><span>Usual approach</span><span>Ours</span></div>
+    <div class="cmp-r"><b>What signals drift</b><span>Low confidence, or image and layout changes</span><span>Text and field-schema habits learned per template</span></div>
+    <div class="cmp-r"><b>What happens</b><span>A flag or a review queue; data still flows</span><span>A hard state change; delivery raises an exception</span></div>
+    <div class="cmp-r"><b>How it's fixed</b><span>Regenerate or retrain the template</span><span>A one-off remap for this document only</span></div>
+    <div class="cmp-r"><b>Role of the AI</b><span>Extracts values directly, and is trusted</span><span>Picks from a closed list of labels; a human approves</span></div>
+    <div class="cmp-r"><b>Safety net</b><span>The model's own confidence</span><span>The learned rules, re-checked before release</span></div>
+  </div>
+  <div class="twice">
+    <svg viewBox="0 0 260 260" aria-hidden="true"><circle class="tw-ring" cx="130" cy="130" r="96" /><path class="tw-arc a" d="M130 34 A96 96 0 0 1 130 226" /><path class="tw-arc b" d="M130 226 A96 96 0 0 1 130 34" /><circle class="tw-dot" r="7" cx="130" cy="34" /><text x="130" y="124">learned</text><text x="130" y="148">rules</text><text class="tw-l" x="238" y="134">catch</text><text class="tw-l" x="22" y="134">verify</text></svg>
+    <div><h3>The key trick: <em>one set of rules, used twice.</em></h3><p>The value rules learned in step 1 first <b>detect</b> the drift in step 2, then <b>verify</b> the AI's fix after step 4. The thing that raised the alarm is the thing that must be satisfied to turn it off, so a wrong fix can't slip through just because someone clicked approve.</p></div>
+  </div>
+</section>
+
+<section id="guardrails" class="sec" data-group="Why it's new" data-title="Guardrails we kept">
+  <p class="eyebrow">25 · Guardrails</p>
+  <h2>Rules we <em>held ourselves to.</em></h2>
+  <div class="rails">
+    <div class="rail"><span>1</span><p><b>Text only.</b> No OCR geometry, no pixels, no fonts as the drift signal. A test enforces it.</p></div>
+    <div class="rail"><span>2</span><p><b>One-off patches.</b> No template regeneration, no reusable patch library.</p></div>
+    <div class="rail"><span>3</span><p><b>A hard gate.</b> Not confidence routing, not a soft flag.</p></div>
+    <div class="rail"><span>4</span><p><b>Target confident errors.</b> The ones existing tools can't see.</p></div>
+    <div class="rail"><span>5</span><p><b>Free AI only.</b> Local Ollama; OpenRouter <code>:free</code> models only, enforced in code.</p></div>
+    <div class="rail"><span>6</span><p><b>One SQLite file.</b> Nothing to host, nothing to pay for.</p></div>
+  </div>
+</section>
+
+<section id="faq" class="sec" data-group="Why it's new" data-title="FAQ">
+  <p class="eyebrow">26 · FAQ</p>
+  <h2>Fair <em>questions.</em></h2>
+  <div class="faq">
+    <details><summary>Why not just raise the confidence threshold?</summary><div><p>Because the worst errors come from an exact label match on a reused label, which gets the extractor's highest confidence. The sweep shows routing tops out near 72% unless you send every document to review.</p></div></details>
+    <details><summary>Why not let the AI extract the values directly?</summary><div><p>It would be slow and costly on every document, and its confidence has the same blind spot. We run the AI only on held documents, and only to choose from labels that actually exist, with learned rules checking its answer.</p></div></details>
+    <details><summary>What if the AI is wrong?</summary><div><p>The release check re-runs the learned rules on the patched values. In our tests all 17 wrong proposals were blocked and none leaked.</p></div></details>
+    <details><summary>Doesn't holding 70% of harmless changes annoy people?</summary><div><p>Layout changes are rare for each vendor, and each harmless one is typically a one-click approval. Letting a wrong total through costs far more.</p></div></details>
+    <details><summary>Why not update the template automatically?</summary><div><p>An automatic update learned from one odd document can silently break every future one. A one-off patch affects only one document, and a human signs it.</p></div></details>
+    <details><summary>Does it need GPUs or the cloud?</summary><div><p>No. The check takes 0.14 ms on a CPU. The remap model runs locally through Ollama.</p></div></details>
+  </div>
+</section>
+
+<section id="next" class="sec cta" data-group="Why it's new" data-title="What's next">
+  <svg class="cta-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="br l" d="M11 6H7v20h4" /><path class="br r" d="M21 6h4v20h-4" /><rect class="core" x="12" y="10.5" width="8" height="11" rx="2" /></svg>
+  <p class="eyebrow">27 · What's next</p>
+  <h2>Layouts drift. <em>The truth stays put.</em></h2>
+  <ol class="nexts">
+    <li><b>Keep it private.</b> No public posts, repos or demos until filing.</li>
+    <li><b>Talk to a patent agent</b> with the draft spec, claims and evidence in <code>docs/patent/</code>.</li>
+    <li><b>File a provisional</b> in India to lock the date.</li>
+    <li><b>Pilot on real documents</b> within the 12-month window.</li>
+  </ol>
+  <p class="small">Confidential until filed · Template-Drift Quarantine</p>
+</section>
+
+<nav class="pager" aria-label="Previous and next page"><a class="pg prev" href="#"><span>← Previous</span><b></b></a><a class="pg next" href="#"><span>Next →</span><b></b></a></nav>
+</main>
+</div>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>
