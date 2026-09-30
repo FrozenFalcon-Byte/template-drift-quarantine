@@ -13,7 +13,8 @@ export default function Baselines() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Baselines</h1>
+          <p className="eyebrow">Learned habits</p>
+          <h1>Template <em>baselines</em></h1>
           <p className="muted">What each template normally looks like, learned from its own extraction output. No layout geometry or pixels.</p>
         </div>
         {arg && <a className="btn ghost" href="#/baselines">Show all</a>}

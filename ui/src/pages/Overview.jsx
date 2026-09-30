@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { go, useFetch } from '../hooks.js'
-import { Card, ErrorNote, STATE, pretty } from '../ui.jsx'
+import { Card, CountUp, ErrorNote, STATE, pretty } from '../ui.jsx'
 
 const SCENARIOS = [
   ['clean', 'No change (normal document)'],
@@ -26,7 +26,8 @@ export default function Overview({ stats, refreshStats }) {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Overview</h1>
+          <p className="eyebrow">Review console</p>
+          <h1>Nothing wrong gets <em>through.</em></h1>
           <p className="muted">Documents whose template changed are held here before any value reaches downstream systems.</p>
         </div>
       </header>
@@ -35,13 +36,13 @@ export default function Overview({ stats, refreshStats }) {
         {['PASSED', 'QUARANTINED', 'RELEASED', 'REJECTED'].map((s) => (
           <a key={s} className={`tile ${s === 'QUARANTINED' && held ? 'attn' : ''}`}
              href={s === 'QUARANTINED' ? '#/queue' : `#/documents/${s}`}>
-            <span className="tile-label"><span aria-hidden>{STATE[s].icon}</span> {STATE[s].label}</span>
-            <span className="tile-num">{stats?.documents[s] ?? '–'}</span>
+            <span className="tile-label"><span className="tile-ico" aria-hidden>{STATE[s].icon}</span> {STATE[s].label}</span>
+            <span className="tile-num"><CountUp value={stats?.documents[s]} /></span>
           </a>
         ))}
-        <a className="tile" href="#/downstream">
-          <span className="tile-label">Delivered downstream</span>
-          <span className="tile-num">{stats?.downstream ?? '–'}</span>
+        <a className="tile hero-tile" href="#/downstream">
+          <span className="tile-label"><span className="tile-ico" aria-hidden>→</span> Delivered downstream</span>
+          <span className="tile-num"><CountUp value={stats?.downstream} /></span>
         </a>
       </div>
 

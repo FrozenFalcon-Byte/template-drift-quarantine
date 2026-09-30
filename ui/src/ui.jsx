@@ -1,4 +1,5 @@
 // Small shared pieces.
+import { useEffect, useRef, useState } from 'react'
 
 export const STATE = {
   PASSED: { label: 'Passed', icon: '✓', tone: 'good' },
@@ -69,4 +70,26 @@ export function Card({ title, aside, children, className = '' }) {
       {children}
     </section>
   )
+}
+
+/** Number that eases up to its value whenever it changes. */
+export function CountUp({ value }) {
+  const [shown, setShown] = useState(0)
+  const from = useRef(0)
+  useEffect(() => {
+    if (value == null) return
+    const start = from.current, t0 = performance.now(), dur = 900
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setShown(value); from.current = value; return }
+    let raf
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur)
+      const v = Math.round(start + (value - start) * (1 - Math.pow(1 - k, 4)))
+      setShown(v)
+      if (k < 1) raf = requestAnimationFrame(step)
+      else from.current = value
+    }
+    raf = requestAnimationFrame(step)
+    return () => { cancelAnimationFrame(raf); from.current = value }
+  }, [value])
+  return value == null ? '–' : shown
 }

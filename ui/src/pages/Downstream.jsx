@@ -9,7 +9,8 @@ export default function Downstream() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Delivered</h1>
+          <p className="eyebrow">Downstream store</p>
+          <h1>Safely <em>delivered</em></h1>
           <p className="muted">Records written to the downstream store. A held document can only get here through a reviewer's decision.</p>
         </div>
       </header>

@@ -13,7 +13,8 @@ export default function Documents() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>All documents</h1>
+          <p className="eyebrow">Everything we read</p>
+          <h1>All <em>documents</em></h1>
           <p className="muted">Newest first.</p>
         </div>
       </header>

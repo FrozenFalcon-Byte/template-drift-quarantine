@@ -12,7 +12,8 @@ export default function Queue() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Quarantine</h1>
+          <p className="eyebrow">Held for review</p>
+          <h1>Quarantine <em>queue</em></h1>
           <p className="muted">Nothing here has been delivered. Each document needs a remap decision or an explicit release.</p>
         </div>
       </header>

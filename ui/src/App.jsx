@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFetch, useReviewer, useRoute } from './hooks.js'
 import Overview from './pages/Overview.jsx'
 import Queue from './pages/Queue.jsx'
@@ -9,7 +10,7 @@ import Downstream from './pages/Downstream.jsx'
 const NAV = [
   { key: 'overview', label: 'Overview' },
   { key: 'queue', label: 'Quarantine', count: (s) => s?.documents.QUARANTINED },
-  { key: 'documents', label: 'All documents' },
+  { key: 'documents', label: 'Documents' },
   { key: 'baselines', label: 'Baselines', count: (s) => s?.baselines },
   { key: 'downstream', label: 'Delivered', count: (s) => s?.downstream },
 ]
@@ -18,7 +19,7 @@ export default function App() {
   const [page, arg] = useRoute()
   const stats = useFetch('/stats', { poll: 4000 })
   const [reviewer, setReviewer] = useReviewer()
-  const active = page === 'doc' ? 'queue' : page
+  const active = page === 'doc' ? 'queue' : (NAV.some((n) => n.key === page) ? page : 'overview')
   const ctx = { reviewer, refreshStats: stats.reload }
 
   let body
@@ -29,19 +30,60 @@ export default function App() {
   else if (page === 'downstream') body = <Downstream />
   else body = <Overview stats={stats.data} {...ctx} />
 
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [page, arg])
+
   return (
     <div className="shell">
-      <aside className="side">
+      <Topbar active={active} stats={stats.data} reviewer={reviewer} setReviewer={setReviewer} />
+      {stats.error && <p className="side-warn">Backend not reachable on :8000. Start it with ./scripts/dev.sh</p>}
+      <main className="main">
+        <div className="route" key={`${page}/${arg ?? ''}`}>{body}</div>
+      </main>
+    </div>
+  )
+}
+
+function Topbar({ active, stats, reviewer, setReviewer }) {
+  const tabs = useRef(null)
+  const [slider, setSlider] = useState(null)
+  const [lifted, setLifted] = useState(false)
+
+  // Slide the cream pill under the active tab.
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = tabs.current?.querySelector('a.on')
+      if (el) setSlider({ x: el.offsetLeft, w: el.offsetWidth })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [active, stats?.documents.QUARANTINED, stats?.baselines, stats?.downstream])
+
+  useEffect(() => {
+    tabs.current?.querySelector('a.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active])
+
+  useEffect(() => {
+    const on = () => setLifted(window.scrollY > 8)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
+
+  return (
+    <header className={`topbar ${lifted ? 'lifted' : ''}`}>
+      <div className="topbar-inner">
         <a className="brand" href="#/">
-          <span className="brand-mark" aria-hidden>⧉</span>
+          <span className="mark" aria-hidden><i /><i /><i /><i /><i /></span>
           <span>
-            <b>Drift Quarantine</b>
+            <b>Quarantine</b>
             <small>Extraction review</small>
           </span>
         </a>
-        <nav>
+        <nav className="navtabs" ref={tabs}>
+          {slider && <span className="slider" style={{ width: slider.w, transform: `translateX(${slider.x}px)` }} />}
           {NAV.map((n) => {
-            const c = n.count?.(stats.data)
+            const c = n.count?.(stats)
             return (
               <a key={n.key} href={`#/${n.key}`} className={active === n.key ? 'on' : ''}>
                 <span>{n.label}</span>
@@ -50,13 +92,11 @@ export default function App() {
             )
           })}
         </nav>
-        <label className="reviewer">
+        <label className={`reviewer ${reviewer ? '' : 'empty-name'}`}>
           <span>Reviewer</span>
-          <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="your name" />
+          <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="Reviewer name" aria-label="Reviewer name" />
         </label>
-        {stats.error && <p className="side-warn">Backend not reachable on :8000</p>}
-      </aside>
-      <main className="main">{body}</main>
-    </div>
+      </div>
+    </header>
   )
 }

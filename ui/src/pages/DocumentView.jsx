@@ -31,7 +31,7 @@ export default function DocumentView({ id, reviewer, refreshStats }) {
       <header className="page-head">
         <div>
           <a className="back" href={held ? '#/queue' : '#/documents'}>← {held ? 'Quarantine' : 'All documents'}</a>
-          <h1>{pretty(doc.doc_type)} <StateBadge state={doc.state} reason={doc.hold_reason} /></h1>
+          <h1><span className="cap">{pretty(doc.doc_type)}</span> <StateBadge state={doc.state} reason={doc.hold_reason} /></h1>
           <p className="muted small mono">
             {doc.id} · {doc.source_ref ?? 'no source'} · received {ago(doc.created_at)}
             {doc.batch_id && <> · batch {doc.batch_id.slice(0, 8)}</>}
