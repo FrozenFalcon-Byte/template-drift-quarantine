@@ -8,3 +8,7 @@ data/
 .env
 site/dist/
 site/.vercel/
+.venv
+.venv.nosync/
+*.zip
+docs/patent/*.docx

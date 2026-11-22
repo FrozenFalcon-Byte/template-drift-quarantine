@@ -4,12 +4,18 @@ Sits in front of a document-extraction pipeline, detects when a document's
 structure has drifted from its template's learned baseline, hard-blocks it,
 and has an LLM propose a one-off field remap for a human to approve.
 
-The backend is built: synthetic corpus + drift injector, two base extractors
-(an anchor template extractor and a regex template engine), baseline
-fingerprints, the drift scorer, the quarantine gate with batch hold, the LLM
-remap step with release verification, measurement harnesses, and a review
-console (`ui/`) where reviewers work the quarantine queue. The patent working
-papers are in `docs/patent/`.
+It comes in two modes, both in the review console (`ui/`):
+
+- **Templates** (the default view): upload a few normal documents from one
+  supplier (PDF, scanned PDF or a phone photo; scans go through OCR), and a
+  template is learned from them. Every new document is checked against it and
+  either passes to delivery or is held. For a held document the model prepares
+  a one-off fix in the background, and a reviewer checks it change by change
+  (with the source files side by side and the changed lines marked) before
+  releasing or rejecting it.
+- **Admin**: the research harness on synthetic documents: corpus + drift
+  injector, two base extractors (an anchor template extractor and a regex
+  template engine), baselines, batches, and the measurement scripts below.
 
 ## How it works
 
@@ -63,28 +69,55 @@ Caveats: the corpus, extractor confidences and detector were written
 together, so these are upper bounds. In particular the extractor's confidence
 reflects how a value was found, which makes confidence routing look strong at
 0.9+. A real extractor on real vendor layout changes is needed before these
-numbers carry weight. Remap results with a free local LLM are in
-`docs/patent/evidence.md`.
+numbers carry weight. Remap results with a free local LLM come from
+`scripts/eval_remap.py` (written to `data/remap-eval/`).
 
 ## Run
+
+Needs Python 3.12+, Node 20+, and [Tesseract](https://github.com/tesseract-ocr/tesseract)
+for scanned documents (`brew install tesseract` / `apt install tesseract-ocr`).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 npm --prefix ui install
 ./scripts/dev.sh          # backend on :8000, review console on http://localhost:5173
 .venv/bin/pytest          # tests
-scripts/measure.py        # technical-effect numbers
 ```
 
-Remap proposals use a free LLM only. The default is a local model through
-[Ollama](https://ollama.com) (`ollama pull qwen2.5:7b`, then `ollama serve`);
-nothing is billed. Without a reachable model, reviewers map fields by hand in
-the console; the same release checks apply. The remap output schema is built per document so the model can only
-name labels that are in it. Other free options: `TDQ_LLM_PROVIDER=openrouter`
-with a `:free` model (paid OpenRouter models are refused), or
-`TDQ_LLM_PROVIDER=custom` with `TDQ_LLM_BASE_URL` for any OpenAI-compatible
-free tier. Settings can live in `.env` (git-ignored). Storage is SQLite at
-`data/tdq.sqlite3` (`TDQ_DB_PATH` overrides the file).
+To try it with realistic Indian GST documents, generate the sample sets and
+follow `ANSWERS.txt` in each folder (create a template from `normal/`, then
+check each file in `to-check/`):
+
+```bash
+.venv/bin/python scripts/make_samples.py    # -> data/samples/
+```
+
+| Set | Layout |
+|---|---|
+| 1 | Tally-style e-invoice: boxed header grid, consignee/buyer blocks, CGST + SGST, HSN summary |
+| 2 | Corporate purchase order: `Label: value` header, vendor/ship-to blocks, totals block |
+| 3 | IT services invoice (billing-app style): inter-state IGST, SAC codes, place of supply, balance due |
+| 4 | Supermarket counter receipt, 80 mm thermal: tax-inclusive prices, CGST/SGST 2.5%, round off |
+
+Each set has an unchanged document, an unchanged scan, and four kinds of drift:
+renamed labels, a reused "Total" label that now holds a different amount,
+moved fields, and a new date format.
+
+### The model
+
+Remap proposals use a free LLM only; the console's **Model** switch picks
+one, and the choice is kept across restarts.
+
+- **Local** (default): [Ollama](https://ollama.com), `ollama pull qwen2.5:7b`, then `ollama serve`.
+- **Groq**: Groq's free tier; put `GROQ_API_KEY=...` in a `.env` file in the project root.
+- Also: `TDQ_LLM_PROVIDER=openrouter` with a `:free` model (paid OpenRouter
+  models are refused), or `TDQ_LLM_PROVIDER=custom` with `TDQ_LLM_BASE_URL`
+  for any OpenAI-compatible free tier.
+
+Without a reachable model, reviewers fix documents by hand; the same release
+checks apply. The remap output schema is built per document so the model can
+only name labels that are in it. Storage is SQLite at `data/tdq.sqlite3`
+(`TDQ_DB_PATH` overrides the file); `.env` and `data/` are git-ignored.
 
 Evidence scripts:
 
@@ -93,6 +126,7 @@ scripts/measure.py [--extractor regex]           # one seed, both baselines comp
 scripts/evidence.py                              # 5 seeds x 2 extractors, trade-off curve, ablation
 scripts/eval_remap.py --n 10                     # LLM remap proposals vs ground truth
 scripts/independent.py generate|measure|remap    # LLM-written vendor redesigns
+scripts/benchmark_charts.py                      # charts in docs/benchmarks/ from data/evidence.json
 ```
 
 ## API
@@ -108,14 +142,23 @@ scripts/independent.py generate|measure|remap    # LLM-written vendor redesigns
 | GET | `/api/documents?state=QUARANTINED` | quarantine queue |
 | GET | `/api/documents/{id}` | drift reasons, extraction, proposals, audit trail |
 | POST | `/api/documents/{id}/remap` | ask the LLM for a remap proposal; `{mode: "manual"}` opens one for the reviewer to fill in |
-| GET | `/api/llm` | configured remap model and whether it answers |
+| GET | `/api/llm` | the remap model in use, whether it answers, and the options |
 | POST | `/api/proposals/{id}/decision` | `{action: approve|edit|reject, reviewer, edits?, note?, override?}`; 422 if patched values fail the checks |
 | GET | `/api/downstream` | what reached downstream |
 | GET | `/api/stats` | counts by state |
+| POST | `/api/files` | upload a file `{filename, content_b64}`; returns how it was read (text layer or OCR) |
+| GET | `/api/files/{id}`, `/preview.png`, `/boxes` | the file, a page image, and text positions (display only) |
+| GET / POST | `/api/templates` | list templates; create one from 3+ normal files |
+| GET / DELETE | `/api/templates/{name}` | a template with its samples; remove it with its documents |
+| POST | `/api/templates/{name}/samples` | add normal files and relearn |
+| POST | `/api/templates/{name}/check` | check new files; held ones get a fix prepared in the background |
+| POST | `/api/llm` | switch the remap model `{provider: ollama|groq}`; pending fixes restart on it |
 
 ## Layout
 
-- `ui/` React + Vite review console: quarantine queue, drift reasons, remap review, baselines, delivered records
-- `backend/app/drift/` the mechanism, extractors, harnesses
-- `docs/patent/` prior-art search, evidence, draft specification and claims, figures
+- `ui/` React + Vite review console: templates, checks, review queue, fix review, delivered records
+- `site/` React + Vite explainer and docs site (`npm --prefix site run dev`)
+- `backend/app/drift/` the mechanism: reading files (`templates.py`), fingerprints, scorer, gate, remap, comparison
 - `backend/tests/` pytest suite (`.venv/bin/pytest`)
+- `scripts/` dev server, sample generator, evidence and benchmark scripts
+- `docs/benchmarks/` benchmark charts
