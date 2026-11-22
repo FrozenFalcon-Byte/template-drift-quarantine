@@ -2,8 +2,13 @@ import json
 
 import httpx
 import pytest
-
-from app.drift.remap import OpenRouterLLM, RemapError, RemapOutput, default_proposer, strict_schema
+from app.drift.remap import (
+    OpenRouterLLM,
+    RemapError,
+    RemapOutput,
+    default_proposer,
+    strict_schema,
+)
 
 REPLY = {"mappings": [{"field": "total_amount", "label": "Amount Due", "confidence": 0.9, "reason": "money, largest"}],
          "summary": "Total relabelled"}
@@ -100,7 +105,12 @@ def test_rate_limit_is_retried():
 
 
 def test_graph_retries_malformed_output():
-    from app.drift.remap import FieldMapping, GraphProposer, MalformedOutput, RemapContext
+    from app.drift.remap import (
+        FieldMapping,
+        GraphProposer,
+        MalformedOutput,
+        RemapContext,
+    )
 
     class Flaky:
         model = "flaky"
@@ -131,3 +141,19 @@ def test_constrained_output_only_allows_document_labels():
     assert model.model_validate(ok)
     with pytest.raises(ValueError):
         model.model_validate({**ok, "mappings": [{**ok["mappings"][0], "label": "INV-123"}]})
+
+
+def test_schema_rejection_by_provider_falls_back_to_plain_json():
+    """Groq answers 400 json_validate_failed when the model misses the schema; ask again in JSON mode."""
+    bodies = []
+
+    def handler(req):
+        bodies.append(json.loads(req.content))
+        if len(bodies) == 1:
+            return httpx.Response(400, json={"error": {"message": "Failed to validate JSON.", "code": "json_validate_failed"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(REPLY)}, "finish_reason": "stop"}]})
+
+    out = llm_with(handler).complete("sys", "user")
+    assert out.summary == "Total relabelled" and len(bodies) == 2
+    assert bodies[1]["response_format"] == {"type": "json_object"}
+    assert "JSON schema" in bodies[1]["messages"][0]["content"]

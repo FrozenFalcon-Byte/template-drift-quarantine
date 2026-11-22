@@ -12,8 +12,10 @@ from decimal import Decimal, InvalidOperation
 
 from .doctypes import Kind
 
-DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d %b %Y", "%d-%b-%Y", "%b %d, %Y")
-_MONEY = re.compile(r"^(?:[A-Z]{3}\s?|[₹$€£]\s?)?-?\d{1,3}(?:,\d{2,3})*(?:\.\d{2})$|^(?:[A-Z]{3}\s?|[₹$€£]\s?)?-?\d+\.\d{2}$")
+DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d %b %Y", "%d-%b-%Y", "%d-%b-%y", "%b %d, %Y")
+# a currency mark; `0 ` / `O ` / `□ ` is how OCR often reads a ₹ sign its font could not draw
+_CUR = r"(?:[A-Z]{3}\s?|[₹$€£]\s?|Rs\.?\s?|[0OoD□]\s)?"
+_MONEY = re.compile(rf"^{_CUR}-?\d{{1,3}}(?:,\d{{2,3}})*(?:\.\d{{2}})$|^{_CUR}-?\d+\.\d{{2}}$")
 _INT = re.compile(r"^-?\d{1,7}$")
 _CODE = re.compile(r"^[A-Z]{3}$")
 _ID = re.compile(r"^(?=.*\d)[A-Z0-9][A-Z0-9/-]{2,}$", re.I)
@@ -31,7 +33,7 @@ def parse_date(value: str) -> date | None:
 def parse_money(value: str) -> Decimal | None:
     if not _MONEY.match(value.strip()):
         return None
-    digits = re.sub(r"[^\d.-]", "", value)
+    digits = re.sub(r"[^\d.-]", "", re.sub(rf"^{_CUR}", "", value.strip()))
     try:
         return Decimal(digits)
     except InvalidOperation:
@@ -70,20 +72,35 @@ def shape(value: str | None) -> str | None:
     if value is None:
         return None
     v = re.sub(r"(?<=\d),(?=\d)", "", value.strip())
-    if detect_kind(value) == "text":
+    kind = detect_kind(value)
+    if kind == "text":
         return "text"
+    if kind == "money":  # 76.50 and 1,234.50 are one format: the size of an amount is not its shape
+        # how the rupee is written (₹, Rs., INR, or not at all; OCR may read ₹ as a box or "0") is
+        # one format: only a different currency, such as $ or USD, changes the shape
+        v = re.sub(r"^(?:₹|Rs\.?|INR|[0OoD□](?=\s))\s*", "", v)
+        v = re.sub(r"\d+", "100", v, count=1)
     out: list[str] = []
-    for run in re.finditer(r"\d+|[A-Z]+|[a-z]+|.", v):
+    for run in re.finditer(r"[A-Za-z0-9]+|.", v):
         tok = run.group()
-        if tok.isdigit():
-            out.append("9" if len(tok) <= 2 else "9+")
-        elif tok.isupper():
-            out.append("A" if len(tok) == 1 else "A+")
-        elif tok.isalpha():
-            out.append("a" if len(tok) == 1 else "a+")
-        else:
+        # a long code with letters and digits mixed throughout (GSTIN, e-invoice IRN, UUID part):
+        # throughout, so its run-by-run pattern would differ every time
+        if len(tok) >= 12 and len(re.findall(r"(?<=\d)[A-Za-z]|(?<=[A-Za-z])\d", tok)) >= 4:
+            out.append("x+")
+            continue
+        for sub in re.finditer(r"\d+|[A-Z]+|[a-z]+", tok):
+            out.append(_run_shape(sub.group()))
+        if not tok.isalnum():
             out.append(tok)
     return "".join(out)
+
+
+def _run_shape(tok: str) -> str:
+    if tok.isdigit():
+        return "9" if len(tok) <= 2 else "9+"
+    if tok.isupper():
+        return "A" if len(tok) == 1 else "A+"
+    return "a" if len(tok) == 1 else "a+"
 
 
 def id_pattern(value: str | None) -> str | None:

@@ -72,6 +72,9 @@ def score(doc: Fingerprint, base: Fingerprint, threshold: float | None = None) -
         if base["fields"][name]["labels"].get(f["label"], 0) < UNSEEN:
             binding += 1
             reasons.append(f"{name} was read from '{f['label']}', a label it is never bound to")
+        elif (secs := base["fields"][name].get("sections")) and secs.get(f.get("section"), 0) < UNSEEN:
+            binding += 1  # its usual label, but in a block of the page it never sits in
+            reasons.append(f"{name} was read from '{f['label']}' under '{f.get('section')}', where it never appears")
     vc = value_checks(doc, base)
     type_, pattern, broken = len(vc["type"]), len(vc["pattern"]), len(vc["relations"])
     reasons += vc["type"] + vc["pattern"]
@@ -136,7 +139,7 @@ def value_checks(doc: Fingerprint, base: Fingerprint) -> dict[str, list]:
     for inv in base.get("invariants", []):
         if violated(inv, doc):
             a, b, *c = inv["fields"]
-            out["relations"].append(f"{a} + {b} no longer equals {c[0]}" if inv["type"] == "sum"
+            out["relations"].append(f"{' + '.join([a, b, *c[:-1]])} no longer equals {c[-1]}" if inv["type"] == "sum"
                                     else f"{a} is now later than {b}")
     return out
 

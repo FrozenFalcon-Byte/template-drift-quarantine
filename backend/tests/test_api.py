@@ -1,9 +1,8 @@
 import pytest
-from fastapi.testclient import TestClient
-
 from app import main
 from app.db import make_sessionmaker
 from app.drift.remap import FieldMapping, GraphProposer, RemapOutput
+from fastapi.testclient import TestClient
 
 
 class LabelOracle:

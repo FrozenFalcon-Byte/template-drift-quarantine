@@ -132,3 +132,29 @@ UTILITY_BILL = DocType(
 )
 
 DOC_TYPES: dict[str, DocType] = {t.name: t for t in (INVOICE, PURCHASE_ORDER, UTILITY_BILL)}
+
+# The synthetic types above are the admin test bench. Templates a user uploads
+# are registered next to them at runtime (and reloaded from the database on
+# start), so the extractor, fingerprint and remap steps treat both the same.
+BUILTIN: frozenset[str] = frozenset(DOC_TYPES)
+
+
+def register(doc_type: DocType) -> None:
+    if doc_type.name in BUILTIN:
+        raise ValueError(f"{doc_type.name!r} is a built-in test type")
+    DOC_TYPES[doc_type.name] = doc_type
+
+
+def to_dict(t: DocType) -> dict:
+    return {"name": t.name, "title": t.title,
+            "sections": [{"name": s.name, "fields": [{"name": f.name, "label": f.label, "kind": f.kind,
+                                                       "null_rate": f.null_rate} for f in s.fields]}
+                         for s in t.sections]}
+
+
+def from_dict(d: dict) -> DocType:
+    return DocType(
+        name=d["name"], title=d["title"],
+        sections=tuple(SectionSpec(s["name"], tuple(FieldSpec(f["name"], f["label"], f["kind"], f.get("null_rate", 0.0))
+                                                     for f in s["fields"])) for s in d["sections"]),
+    )

@@ -13,9 +13,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import load_env
-from .db import make_sessionmaker
+from .db import Setting, make_sessionmaker
 from .drift.api import router as drift_router
 from .drift.remap import default_proposer
+from .drift.templates import load_registered
 
 load_env()
 
@@ -24,8 +25,11 @@ load_env()
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not hasattr(app.state, "sessionmaker"):
         app.state.sessionmaker = make_sessionmaker()
+    with app.state.sessionmaker() as s:
+        load_registered(s)  # templates users uploaded, so the pipeline knows them after a restart
+        chosen = s.get(Setting, "llm")  # the model picked in the console, kept across restarts
     if not hasattr(app.state, "proposer"):
-        app.state.proposer = default_proposer()
+        app.state.proposer = default_proposer(chosen.value.get("provider") if chosen else None)
     yield
 
 

@@ -94,13 +94,17 @@ def extract(text: str, doc_type: str, patch: dict[str, str | None] | None = None
 
     def locate(fname: str) -> tuple[str, str, int, str, str] | None:
         anchor = anchors[fname]
+        lines = sections.get(anchor.section)
         if fname in patch:
             target = patch[fname]
+            # a label printed in several blocks (seller's and buyer's GSTIN): the field's own block first
+            for pos, (label, value) in enumerate(lines or [], 1):
+                if label == target:
+                    return "patched", anchor.section, pos, label, value
             for sec, pos, label, value in flat:
                 if label == target:
                     return "patched", sec, pos, label, value
             return None
-        lines = sections.get(anchor.section)
         if lines is not None:
             for pos, (label, value) in enumerate(lines, 1):
                 if label == anchor.label:

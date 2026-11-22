@@ -1,12 +1,11 @@
 import random
 
 import pytest
-from sqlalchemy import select
-
 from app.db import Baseline, DocState, DownstreamRecord, make_sessionmaker
 from app.drift.corpus import Document, generate, inject_drift, make_corpus
 from app.drift.gate import GateError, Pipeline, QuarantineViolation
 from app.drift.remap import FieldMapping, GraphProposer, RemapContext, RemapOutput
+from sqlalchemy import select
 
 
 class TruthLLM:

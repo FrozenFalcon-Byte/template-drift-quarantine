@@ -245,13 +245,15 @@ class GraphProposer:
 
 # ------------------------------------------------------------------ LLM client (free providers)
 
-# Only free LLMs are used. Local Ollama is the default; OpenRouter is allowed
-# for ':free' models only; any other OpenAI-compatible free tier (Groq, Gemini)
-# works through TDQ_LLM_BASE_URL + TDQ_LLM_API_KEY.
+# Only free LLMs are used. Local Ollama is the default; Groq's free tier is the
+# hosted option (GROQ_API_KEY; gpt-oss-20b supports strict JSON-schema output);
+# OpenRouter is allowed for ':free' models only; any other OpenAI-compatible
+# free tier works through TDQ_LLM_BASE_URL + TDQ_LLM_API_KEY.
 PROVIDERS = {
     "ollama": {"base_url": "http://localhost:11434/v1", "key_env": None, "model": "qwen2.5:7b"},
     "openrouter": {"base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY",
                    "model": "qwen/qwen3.8-27b:free"},
+    "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-20b"},
     "custom": {"base_url": None, "key_env": "TDQ_LLM_API_KEY", "model": None},
 }
 
@@ -276,8 +278,9 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
 class ChatLLM:
     """An OpenAI-compatible chat endpoint with JSON-schema output, validated with pydantic.
 
-    provider: 'ollama' (local, default), 'openrouter' (':free' models only) or
-    'custom' (TDQ_LLM_BASE_URL). Paid OpenRouter models are refused.
+    provider: 'ollama' (local, default), 'groq' (free tier), 'openrouter'
+    (':free' models only) or 'custom' (TDQ_LLM_BASE_URL). Paid OpenRouter
+    models are refused.
     """
 
     def __init__(self, model: str | None = None, provider: str | None = None, api_key: str | None = None,
@@ -289,10 +292,14 @@ class ChatLLM:
         if self.provider not in PROVIDERS:
             raise RemapError(f"unknown LLM provider {self.provider!r}; use one of {sorted(PROVIDERS)}")
         conf = PROVIDERS[self.provider]
-        self.base_url = (base_url or os.environ.get("TDQ_LLM_BASE_URL") or conf["base_url"] or "").rstrip("/")
+        # TDQ_LLM_BASE_URL / TDQ_REMAP_MODEL belong to the provider named in
+        # TDQ_LLM_PROVIDER; switching provider at runtime uses its own defaults.
+        own_env = self.provider == os.environ.get("TDQ_LLM_PROVIDER", "ollama")
+        env = os.environ.get if own_env else (lambda _k: None)
+        self.base_url = (base_url or env("TDQ_LLM_BASE_URL") or conf["base_url"] or "").rstrip("/")
         if not self.base_url:
             raise RemapError("set TDQ_LLM_BASE_URL for the custom provider")
-        self.model = model or os.environ.get("TDQ_REMAP_MODEL") or conf["model"]
+        self.model = model or env("TDQ_REMAP_MODEL") or conf["model"]
         if not self.model:
             raise RemapError("set TDQ_REMAP_MODEL")
         if self.provider == "openrouter" and not self.model.endswith(":free"):
@@ -309,16 +316,28 @@ class ChatLLM:
     def complete(self, system: str, user: str) -> RemapOutput:
         return self.structured(system, user, RemapOutput)
 
-    def structured(self, system: str, user: str, output: type[BaseModel]) -> Any:
-        """One chat call whose reply must validate as `output`."""
+    def structured(self, system: str, user: str, output: type[BaseModel], loose: bool = False) -> Any:
+        """One chat call whose reply must validate as `output`.
+
+        Normally the provider enforces the JSON schema. Some (Groq) reject the
+        whole call when the model's answer misses it ("json_validate_failed")
+        instead of letting us retry; then the call is made once more in plain
+        JSON mode with the schema written into the instructions, and the reply
+        is validated here.
+        """
         import httpx
 
         schema = strict_schema(output)
+        fmt: dict[str, Any] = {"type": "json_schema",
+                               "json_schema": {"name": output.__name__.lower(), "strict": True, "schema": schema}}
+        if loose:
+            system = (f"{system}\n\nReply with one JSON object only, no prose, matching this JSON schema exactly:\n"
+                      f"{json.dumps(schema)}")
+            fmt = {"type": "json_object"}
         body: dict[str, Any] = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "response_format": {"type": "json_schema",
-                                "json_schema": {"name": output.__name__.lower(), "strict": True, "schema": schema}},
+            "response_format": fmt,
             "max_tokens": int(os.environ.get("TDQ_REMAP_MAX_TOKENS", "4000")),
             "temperature": 0,
         }
@@ -343,6 +362,10 @@ class ChatLLM:
         data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
         if r.status_code >= 400 or "error" in data:
             err = data.get("error")
+            if isinstance(err, dict) and err.get("code") == "json_validate_failed":
+                if not loose:
+                    return self.structured(system, user, output, loose=True)
+                raise MalformedOutput(f"{self.model} returned output that does not fit the schema")
             msg = (err.get("message") if isinstance(err, dict) else err) or r.text[:200]
             raise RemapError(f"{self.provider} error {r.status_code}: {msg}")
         choice = (data.get("choices") or [{}])[0]
@@ -368,11 +391,11 @@ def _strip_fences(text: str) -> str:
     return text
 
 
-def default_proposer() -> RemapProposer | None:
+def default_proposer(provider: str | None = None) -> RemapProposer | None:
     """A proposer on the configured free LLM (local Ollama by default), or None if it can't be set up."""
     if os.environ.get("TDQ_REMAP_DISABLED"):
         return None
     try:
-        return GraphProposer(ChatLLM())
+        return GraphProposer(ChatLLM(provider=provider))
     except RemapError:
         return None

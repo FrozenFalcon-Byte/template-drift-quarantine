@@ -9,9 +9,27 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    create_engine,
+)
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    mapped_column,
+    relationship,
+    sessionmaker,
+)
 from sqlalchemy.pool import StaticPool
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "data" / "tdq.sqlite3"
 
@@ -33,6 +51,23 @@ class DocState(str, enum.Enum):
     QUARANTINED = "QUARANTINED"  # drift detected; held, never delivered
     RELEASED = "RELEASED"  # remap approved; delivered with the corrected mapping
     REJECTED = "REJECTED"  # reviewer rejected; never delivered
+
+
+class StoredFile(Base):
+    """An uploaded original, kept so reviewers can open exactly what was checked.
+
+    `text` is what was read from it (text layer or OCR) before normalising.
+    Nothing in the drift check reads the bytes; they are for people only.
+    """
+    __tablename__ = "files"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # sha256 prefix of the bytes
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(64))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    method: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(Text)
+    reader: Mapped[int | None] = mapped_column(Integer, nullable=True)  # reader version that produced `text`
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Baseline(Base):
@@ -64,6 +99,7 @@ class Document(Base):
     # Documents screened together share a batch; one drifted member can hold the rest.
     batch_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
     hold_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)  # "drift" | "batch"
+    file_id: Mapped[str | None] = mapped_column(String(32), nullable=True)  # the uploaded original, if any
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -97,6 +133,25 @@ class DownstreamRecord(Base):
     values: Mapped[dict[str, Any]]
     via: Mapped[str] = mapped_column(String(16))  # "pass" | "release"
     delivered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Template(Base):
+    """A template a user uploaded (product mode): the inferred field layout and
+    the sample documents its baseline was learned from."""
+    __tablename__ = "templates"
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    spec: Mapped[dict[str, Any]]
+    samples: Mapped[list[Any]]  # [{"filename": ..., "text": ...}]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class Setting(Base):
+    """A choice made in the console that must outlive a backend restart (e.g. which model fixes documents)."""
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict[str, Any]]
 
 
 class AuditEvent(Base):

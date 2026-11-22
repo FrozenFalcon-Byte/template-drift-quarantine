@@ -2,7 +2,14 @@ fastapi==0.141.1
 httpx==0.28.1
 langchain-core==1.6.4
 langgraph==1.2.12
+pillow==13.0.0
 pydantic==2.13.5
+pypdf==7.1.1
+pypdfium2==5.15.2
 pytest==9.1.1
 SQLAlchemy==2.0.54
 uvicorn[standard]==0.53.0
+# sample documents and benchmark charts only (scripts/make_samples.py, scripts/benchmark_charts.py)
+reportlab==5.1.0
+qrcode==8.2
+matplotlib==3.11.2

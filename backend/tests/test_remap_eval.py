@@ -1,4 +1,3 @@
-import re
 
 from app.drift.remap import FieldMapping, RemapOutput
 from app.drift.remap_eval import quarantined_cases, run

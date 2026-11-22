@@ -1,7 +1,6 @@
 import random
 
 import pytest
-
 from app.drift.corpus import SCENARIOS, generate, inject_drift, make_corpus, parse
 from app.drift.doctypes import DOC_TYPES
 from app.drift.extract import extract

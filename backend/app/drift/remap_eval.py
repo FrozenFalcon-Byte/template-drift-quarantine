@@ -26,7 +26,7 @@ from .corpus import Document, make_corpus, make_drifted
 from .doctypes import DOC_TYPES
 from .extract import extract
 from .fingerprint import fingerprint, learn_baseline
-from .remap import GraphProposer, LLM, RemapContext, RemapError
+from .remap import LLM, GraphProposer, RemapContext, RemapError
 from .scorer import calibrate, release_issues, score
 
 
