@@ -1,12 +1,12 @@
-import { useFetch, useRoute } from '../hooks.js'
+import { useFetch, useMode } from '../hooks.js'
 import { Card, Empty, ErrorNote, ago, pretty } from '../ui.jsx'
 
 const pct = (x) => `${Math.round(x * 100)}%`
 const top = (freqs, n = 2) => Object.entries(freqs).sort((a, b) => b[1] - a[1]).slice(0, n)
 
-export default function Baselines() {
-  const [, arg] = useRoute()
-  const { data, error } = useFetch('/baselines')
+export default function Baselines({ arg }) {
+  const { scope, href } = useMode()
+  const { data, error } = useFetch(`/baselines?scope=${scope}`)
   const list = (data ?? []).filter((b) => !arg || b.doc_type === arg)
 
   return (
@@ -17,7 +17,7 @@ export default function Baselines() {
           <h1>Template <em>baselines</em></h1>
           <p className="muted">What each template normally looks like, learned from its own extraction output. No layout geometry or pixels.</p>
         </div>
-        {arg && <a className="btn ghost" href="#/baselines">Show all</a>}
+        {arg && <a className="btn ghost" href={href('baselines')}>Show all</a>}
       </header>
       <ErrorNote error={error} />
       {data && !data.length && <Empty title="No baselines yet">Learn one from the overview.</Empty>}
@@ -26,10 +26,10 @@ export default function Baselines() {
   )
 }
 
-function BaselineCard({ b }) {
+export function BaselineCard({ b, title }) {
   const fp = b.fingerprint
   return (
-    <Card title={pretty(b.doc_type)} aside={<span className="muted small">{b.n_docs} documents · threshold {b.threshold.toFixed(3)} · {ago(b.created_at)}</span>}>
+    <Card title={title ?? pretty(b.doc_type)} aside={<span className="muted small">{b.n_docs} documents · threshold {b.threshold.toFixed(3)} · {ago(b.created_at)}</span>}>
       <h3 className="sub">Learned value checks</h3>
       {fp.invariants.length ? (
         <ul className="invariants">
@@ -37,7 +37,7 @@ function BaselineCard({ b }) {
             <li key={i}>
               <span className="mono">
                 {inv.type === 'sum'
-                  ? `${inv.fields[0]} + ${inv.fields[1]} = ${inv.fields[2]}`
+                  ? `${inv.fields.slice(0, -1).join(' + ')} = ${inv.fields.at(-1)}`
                   : `${inv.fields[0]} ≤ ${inv.fields[1]}`}
               </span>
               <span className="muted small">held in at least 99% of the {inv.support} normal documents that have these fields</span>

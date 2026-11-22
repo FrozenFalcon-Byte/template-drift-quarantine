@@ -16,8 +16,8 @@ const SCENARIOS = [
 ]
 
 export default function Overview({ stats, refreshStats }) {
-  const types = useFetch('/doc-types')
-  const baselines = useFetch('/baselines')
+  const types = useFetch('/doc-types?scope=admin')
+  const baselines = useFetch('/baselines?scope=admin')
   const llm = useFetch('/llm')
   const byType = Object.fromEntries((baselines.data ?? []).map((b) => [b.doc_type, b]))
   const held = stats?.documents.QUARANTINED ?? 0
@@ -26,21 +26,21 @@ export default function Overview({ stats, refreshStats }) {
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Review console</p>
+          <p className="eyebrow">Admin · synthetic test bench</p>
           <h1>Nothing wrong gets <em>through.</em></h1>
-          <p className="muted">Documents whose template changed are held here before any value reaches downstream systems.</p>
+          <p className="muted">Generated documents from three built-in templates, with injected layout changes, to test the gate end to end. Nothing here mixes with your own templates.</p>
         </div>
       </header>
 
       <div className="tiles">
         {['PASSED', 'QUARANTINED', 'RELEASED', 'REJECTED'].map((s) => (
           <a key={s} className={`tile ${s === 'QUARANTINED' && held ? 'attn' : ''}`}
-             href={s === 'QUARANTINED' ? '#/queue' : `#/documents/${s}`}>
+             href={s === 'QUARANTINED' ? '#/admin/queue' : `#/admin/documents/${s}`}>
             <span className="tile-label"><span className="tile-ico" aria-hidden>{STATE[s].icon}</span> {STATE[s].label}</span>
             <span className="tile-num"><CountUp value={stats?.documents[s]} /></span>
           </a>
         ))}
-        <a className="tile hero-tile" href="#/downstream">
+        <a className="tile hero-tile" href="#/admin/downstream">
           <span className="tile-label"><span className="tile-ico" aria-hidden>→</span> Delivered downstream</span>
           <span className="tile-num"><CountUp value={stats?.downstream} /></span>
         </a>
@@ -100,7 +100,7 @@ function TemplateRow({ type, baseline, onLearned }) {
         <ErrorNote error={error} />
       </div>
       <div className="row-actions">
-        {baseline && <a className="btn ghost" href={`#/baselines/${type.name}`}>View</a>}
+        {baseline && <a className="btn ghost" href={`#/admin/baselines/${type.name}`}>View</a>}
         <button className={baseline ? 'btn' : 'btn primary'} onClick={learn} disabled={busy}>
           {busy ? 'Learning…' : baseline ? 'Relearn' : 'Learn baseline'}
         </button>
@@ -123,7 +123,7 @@ function Simulate({ types, ready, onDone }) {
       if (kind === 'doc') {
         const d = await api.post('/demo/documents', { doc_type: docType, scenario })
         onDone()
-        if (d.state === 'QUARANTINED') go(`doc/${d.id}`)
+        if (d.state === 'QUARANTINED') go(`admin/doc/${d.id}`)
         else setMsg(`Passed the drift check (score ${d.drift_score.toFixed(3)}) and was delivered.`)
       } else {
         const b = await api.post('/demo/batches', { doc_type: docType, size: 5, scenario: scenario === 'clean' ? null : scenario })

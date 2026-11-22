@@ -1,10 +1,11 @@
-import { useFetch } from '../hooks.js'
+import { useFetch, useMode } from '../hooks.js'
 import { Empty, ErrorNote, ago, pretty } from '../ui.jsx'
 
 const VIA = { pass: 'Passed check', release: 'Released after remap', batch_release: 'Released from batch' }
 
 export default function Downstream() {
-  const { data, error } = useFetch('/downstream?limit=200', { poll: 5000 })
+  const { scope, href } = useMode()
+  const { data, error } = useFetch(`/downstream?limit=200&scope=${scope}`, { poll: 5000 })
   return (
     <div className="page">
       <header className="page-head">
@@ -23,7 +24,7 @@ export default function Downstream() {
             <tbody>
               {data.map((r) => (
                 <tr key={r.document_id}>
-                  <td><a href={`#/doc/${r.document_id}`}><b>{pretty(r.doc_type)}</b></a>
+                  <td><a href={href(`doc/${r.document_id}`)}><b>{pretty(r.doc_type)}</b></a>
                     <div className="mono muted small">{r.document_id.slice(0, 10)}</div></td>
                   <td className="small">{VIA[r.via] ?? r.via}</td>
                   <td className="kv small">

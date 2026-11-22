@@ -1,13 +1,13 @@
-import { useFetch, useRoute } from '../hooks.js'
+import { go, useFetch, useMode } from '../hooks.js'
 import { Empty, ErrorNote, STATE, ScoreBar, StateBadge, ago, pretty } from '../ui.jsx'
 
 const FILTERS = ['ALL', 'PASSED', 'QUARANTINED', 'RELEASED', 'REJECTED']
 
-export default function Documents() {
-  const [, arg] = useRoute()
+export default function Documents({ arg }) {
+  const { admin, scope, href } = useMode()
   const filter = FILTERS.includes(arg) ? arg : 'ALL'
   const q = filter === 'ALL' ? '' : `&state=${filter}`
-  const { data, error } = useFetch(`/documents?limit=200${q}`, { poll: 5000 })
+  const { data, error } = useFetch(`/documents?limit=200&scope=${scope}${q}`, { poll: 5000 })
 
   return (
     <div className="page">
@@ -21,19 +21,20 @@ export default function Documents() {
       <div className="tabs" role="tablist">
         {FILTERS.map((f) => (
           <a key={f} role="tab" aria-selected={f === filter} className={f === filter ? 'on' : ''}
-             href={`#/documents${f === 'ALL' ? '' : `/${f}`}`}>
+             href={href(`documents${f === 'ALL' ? '' : `/${f}`}`)}>
             {f === 'ALL' ? 'All' : STATE[f].label}
           </a>
         ))}
       </div>
       <ErrorNote error={error} />
-      {data && !data.length && <Empty title="No documents">Send a test document from the overview.</Empty>}
+      {data && !data.length && <Empty title="No documents">{admin ? 'Send a test document from the overview.' : 'Check a document against one of your templates.'}</Empty>}
       {data?.length > 0 && <DocTable docs={data} />}
     </div>
   )
 }
 
 export function DocTable({ docs }) {
+  const { path, href } = useMode()
   return (
     <div className="table-wrap">
       <table className="table">
@@ -42,9 +43,9 @@ export function DocTable({ docs }) {
         </thead>
         <tbody>
           {docs.map((d) => (
-            <tr key={d.id} onClick={() => { window.location.hash = `/doc/${d.id}` }} className="click">
+            <tr key={d.id} onClick={() => go(path(`doc/${d.id}`))} className="click">
               <td>
-                <a href={`#/doc/${d.id}`} onClick={(e) => e.stopPropagation()}><b>{pretty(d.doc_type)}</b></a>
+                <a href={href(`doc/${d.id}`)} onClick={(e) => e.stopPropagation()}><b>{pretty(d.doc_type)}</b></a>
                 <div className="mono muted small">{d.id.slice(0, 10)}</div>
               </td>
               <td><StateBadge state={d.state} reason={d.hold_reason} /></td>

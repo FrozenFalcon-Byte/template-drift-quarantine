@@ -26,4 +26,13 @@ async function request(method, path, body) {
 export const api = {
   get: (path) => request('GET', path),
   post: (path, body) => request('POST', path, body ?? {}),
+  del: (path) => request('DELETE', path),
+}
+
+/** A browser File -> { filename, content_b64 } for the upload endpoints. */
+export async function fileToUpload(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { filename: file.name, content_b64: btoa(bin) }
 }
