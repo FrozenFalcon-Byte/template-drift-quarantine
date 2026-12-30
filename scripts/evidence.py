@@ -81,7 +81,7 @@ def ablation() -> list[dict]:
 
 def main() -> None:
     result = {"seeds": list(SEEDS), "by_extractor": seeds_table(), "tradeoff": tradeoff(), "ablation": ablation()}
-    (ROOT / "data" / "evidence.json").write_text(json.dumps(result, indent=2))
+    (ROOT / "data" / "evidence.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     for name, table in result["by_extractor"].items():
         print(f"\n{name} extractor, {len(SEEDS)} seeds (mean ± sd, [min, max])")
         for k, _, label in KEYS:

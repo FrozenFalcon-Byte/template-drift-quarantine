@@ -132,7 +132,7 @@ def run(llm: LLM, n_per_type: int, out: Path, seed: int = 0, doc_types: list[str
         pause: float = 0.0) -> dict[str, Any]:
     """Evaluate and append each case to `out` (JSONL) as it finishes; re-running resumes."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = {json.loads(line)["key"]: json.loads(line) for line in out.read_text().splitlines()} if out.exists() else {}
+    done = {json.loads(line)["key"]: json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()} if out.exists() else {}
     for doc_type in doc_types or list(DOC_TYPES):
         env, picked = quarantined_cases(doc_type, n_per_type, seed)
         for i, (doc, drift) in enumerate(picked):
@@ -141,7 +141,7 @@ def run(llm: LLM, n_per_type: int, out: Path, seed: int = 0, doc_types: list[str
                 continue
             case = evaluate_case(key, doc, drift.as_dict(), env["baseline"], llm)
             done[key] = asdict(case)
-            out.write_text("".join(json.dumps(c) + "\n" for c in done.values()))
+            out.write_text("".join(json.dumps(c) + "\n" for c in done.values()), encoding="utf-8")
             print(f"{key:24} {case.scenario:17} {case.outcome:12} {case.fields_correct}/{case.fields} "
                   f"{case.seconds:>6}s {case.error or ''}", flush=True)
             if pause:

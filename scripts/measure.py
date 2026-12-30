@@ -2,14 +2,13 @@
 """Run the measurement harness and print the technical-effect numbers.
 
     scripts/measure.py                # all doc types, seed 0
-    scripts/measure.py --seed 3 --push   # also write the metrics to the live dashboard
+    scripts/measure.py --seed 3 --extractor regex
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -24,7 +23,6 @@ from app.drift.extract_regex import extract_regex  # noqa: E402
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--push", action="store_true", help="record metrics in progress/progress.json")
     ap.add_argument("--extractor", choices=["template", "regex"], default="template")
     args = ap.parse_args()
 
@@ -33,7 +31,7 @@ def main() -> None:
     suffix = "" if args.extractor == "template" else f"-{args.extractor}"
     out = ROOT / "data" / f"results-seed{args.seed}{suffix}.json"
     out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps(result, indent=2))
+    out.write_text(json.dumps(result, indent=2), encoding="utf-8")
 
     m, c = result["metrics"], result["comparison"]
     print(f"Silent errors that are high-confidence (pass confidence routing): {m['high_conf_share']}%")
@@ -52,11 +50,6 @@ def main() -> None:
         print(f"  {row['threshold']:>9}  {row['docs_with_errors_caught_pct']:>22}%  "
               f"{row['errors_above_threshold_pct']:>20}%  {row['clean_docs_routed_pct']:>24}%")
     print(f"\nfull results: {out.relative_to(ROOT)}")
-
-    if args.push and args.extractor == "template":
-        cli = [sys.executable, str(ROOT / "scripts" / "progress.py")]
-        for key, value in m.items():
-            subprocess.run([*cli, "metric", key, str(value)], check=True)
 
 
 if __name__ == "__main__":

@@ -75,7 +75,11 @@ numbers carry weight. Remap results with a free local LLM come from
 ## Run
 
 Needs Python 3.12+, Node 20+, and [Tesseract](https://github.com/tesseract-ocr/tesseract)
-for scanned documents (`brew install tesseract` / `apt install tesseract-ocr`).
+for scanned documents and photos (text PDFs work without it).
+
+### macOS / Linux
+
+Install Tesseract with `brew install tesseract` (macOS) or `sudo apt install tesseract-ocr` (Debian/Ubuntu).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -84,6 +88,35 @@ npm --prefix ui install
 .venv/bin/pytest          # tests
 ```
 
+### Windows
+
+1. Install [Python 3.12+](https://www.python.org/downloads/windows/) (tick
+   **Add python.exe to PATH**) and [Node.js 20+ LTS](https://nodejs.org).
+2. For scans and photos, install Tesseract with the
+   [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract/wiki).
+   The default folder (`C:\Program Files\Tesseract-OCR`) is found
+   automatically; if you install it somewhere else, set `TDQ_TESSERACT` to the
+   full path of `tesseract.exe`.
+3. In PowerShell, from the project folder:
+
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+npm --prefix ui install
+scripts\dev.cmd            # backend on :8000, review console on http://localhost:5173
+.venv\Scripts\pytest       # tests
+```
+
+`scripts\dev.cmd` runs `scripts\dev.ps1` without changing PowerShell's script
+policy. You can also double-click it in Explorer. Ctrl-C stops both servers.
+
+On Windows, write the other commands in this README with backslashes and the
+`.venv\Scripts\` folder. For example, `.venv/bin/python scripts/make_samples.py`
+becomes `.venv\Scripts\python scripts\make_samples.py`. If a script's output
+shows garbled characters such as ₹, run `$env:PYTHONUTF8 = "1"` first.
+
+### Sample documents
+
 To try it with realistic Indian GST documents, generate the sample sets and
 follow `ANSWERS.txt` in each folder (create a template from `normal/`, then
 check each file in `to-check/`):
@@ -91,6 +124,9 @@ check each file in `to-check/`):
 ```bash
 .venv/bin/python scripts/make_samples.py    # -> data/samples/
 ```
+
+The samples use Arial from macOS, Windows or Linux (`msttcorefonts`), and
+fall back to Helvetica if Arial isn't found.
 
 | Set | Layout |
 |---|---|
@@ -110,6 +146,8 @@ one, and the choice is kept across restarts.
 
 - **Local** (default): [Ollama](https://ollama.com), `ollama pull qwen2.5:7b`, then `ollama serve`.
 - **Groq**: Groq's free tier; put `GROQ_API_KEY=...` in a `.env` file in the project root.
+  On Windows, Ollama has an installer at [ollama.com/download](https://ollama.com/download)
+  that runs it in the background, so `ollama serve` isn't needed.
 - Also: `TDQ_LLM_PROVIDER=openrouter` with a `:free` model (paid OpenRouter
   models are refused), or `TDQ_LLM_PROVIDER=custom` with `TDQ_LLM_BASE_URL`
   for any OpenAI-compatible free tier.
@@ -126,7 +164,7 @@ scripts/measure.py [--extractor regex]           # one seed, both baselines comp
 scripts/evidence.py                              # 5 seeds x 2 extractors, trade-off curve, ablation
 scripts/eval_remap.py --n 10                     # LLM remap proposals vs ground truth
 scripts/independent.py generate|measure|remap    # LLM-written vendor redesigns
-scripts/benchmark_charts.py                      # charts in docs/benchmarks/ from data/evidence.json
+scripts/benchmark_charts.py                      # docs/benchmarks/: what each part adds, with charts
 ```
 
 ## API
@@ -160,5 +198,5 @@ scripts/benchmark_charts.py                      # charts in docs/benchmarks/ fr
 - `site/` React + Vite explainer and docs site (`npm --prefix site run dev`)
 - `backend/app/drift/` the mechanism: reading files (`templates.py`), fingerprints, scorer, gate, remap, comparison
 - `backend/tests/` pytest suite (`.venv/bin/pytest`)
-- `scripts/` dev server, sample generator, evidence and benchmark scripts
-- `docs/benchmarks/` benchmark charts
+- `scripts/` dev server (`dev.sh`; `dev.cmd`/`dev.ps1` on Windows), sample generator, evidence and benchmark scripts
+- `docs/benchmarks/` benchmarks: what detection, the hard gate and the remap each add

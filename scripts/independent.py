@@ -54,7 +54,7 @@ def main() -> None:
 
     if args.cmd == "measure":
         result = {name: measure(docs, ex) for name, ex in (("template", extract), ("regex", extract_regex))}
-        (CORPUS.parent / "results.json").write_text(json.dumps(result, indent=2))
+        (CORPUS.parent / "results.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         for name, r in result.items():
             print(f"\n{name} extractor")
             print(json.dumps({k: v for k, v in r.items() if k not in ("rows", "per_brief")}, indent=1))
@@ -63,7 +63,7 @@ def main() -> None:
     llm = ChatLLM(model=args.model, provider=args.provider)
     envs = baselines({d.doc_type for d in docs})
     out = CORPUS.parent / f"remap-{llm.model.replace('/', '_').replace(':', '_')}.jsonl"
-    done = {json.loads(x)["key"]: json.loads(x) for x in out.read_text().splitlines()} if out.exists() else {}
+    done = {json.loads(x)["key"]: json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()} if out.exists() else {}
     for d in docs:
         base, threshold = envs[d.doc_type]
         s = score(fingerprint(extract(d.text, d.doc_type)), base, threshold)
@@ -73,10 +73,10 @@ def main() -> None:
                              s.as_dict(), base, llm)
         from dataclasses import asdict
         done[d.key] = asdict(case)
-        out.write_text("".join(json.dumps(c) + "\n" for c in done.values()))
+        out.write_text("".join(json.dumps(c) + "\n" for c in done.values()), encoding="utf-8")
         print(f"{d.key:26} {case.outcome:12} {case.fields_correct}/{case.fields} {case.error or ''}", flush=True)
     summary = summarize([Case(**c) for c in done.values()])
-    out.with_suffix(".json").write_text(json.dumps(summary, indent=2))
+    out.with_suffix(".json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
 
 

@@ -26,6 +26,7 @@ Needs reportlab (sample generation only): pip install reportlab
 from __future__ import annotations
 
 import io
+import os
 import random
 import shutil
 from dataclasses import dataclass, field
@@ -41,17 +42,26 @@ from reportlab.pdfgen.canvas import Canvas
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "samples"
 W, H = A4
-FONTS = Path("/System/Library/Fonts/Supplemental")
+# Arial (regular, bold) on macOS, Windows and Linux (msttcorefonts)
+FONTS = [
+    (Path("/System/Library/Fonts/Supplemental/Arial.ttf"), Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")),
+    (Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "arial.ttf",
+     Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "arialbd.ttf"),
+    (Path("/usr/share/fonts/truetype/msttcorefonts/Arial.ttf"),
+     Path("/usr/share/fonts/truetype/msttcorefonts/Arial_Bold.ttf")),
+]
 
 
 def _fonts() -> tuple[str, str]:
-    try:
-        pdfmetrics.registerFont(TTFont("Arial", str(FONTS / "Arial.ttf")))
-        pdfmetrics.registerFont(TTFont("Arial-Bold", str(FONTS / "Arial Bold.ttf")))
-        pdfmetrics.registerFont(TTFont("ArialU", str(FONTS / "Arial Unicode.ttf")))
-        return "Arial", "Arial-Bold"
-    except Exception:  # noqa: BLE001 - fall back to the built-in fonts
-        return "Helvetica", "Helvetica-Bold"
+    for reg, bold in FONTS:
+        if reg.is_file() and bold.is_file():
+            try:
+                pdfmetrics.registerFont(TTFont("Arial", str(reg)))
+                pdfmetrics.registerFont(TTFont("Arial-Bold", str(bold)))
+                return "Arial", "Arial-Bold"
+            except Exception:  # noqa: BLE001 - try the next location
+                pass
+    return "Helvetica", "Helvetica-Bold"  # built in; similar metrics
 
 
 REG, BOLD = _fonts()
@@ -722,7 +732,7 @@ def main() -> None:
             p = save(draw(make(rng, 300 + j), variant), base / "to-check" / name, fmt, rng)
             what = WHAT.get(folder, {}).get(variant, what)
             notes += [p.name, f"   change:   {what}", f"   expected: {expect}", ""]
-        (base / "ANSWERS.txt").write_text("\n".join(notes))
+        (base / "ANSWERS.txt").write_text("\n".join(notes), encoding="utf-8")
     print(f"wrote samples to {OUT.relative_to(ROOT)}")
 
 

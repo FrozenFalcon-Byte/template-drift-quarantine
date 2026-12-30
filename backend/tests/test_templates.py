@@ -3,14 +3,13 @@
 import base64
 import io
 import random
-import shutil
 
 import pytest
 from app import main
 from app.db import make_sessionmaker
 from app.drift.corpus import generate, inject_drift
 from app.drift.doctypes import BUILTIN, DOC_TYPES
-from app.drift.templates import Upload, infer_template, normalize, read_upload
+from app.drift.templates import Upload, infer_template, normalize, ocr_available, read_upload
 from fastapi.testclient import TestClient
 
 
@@ -111,7 +110,7 @@ def test_llm_switch_needs_groq_key(client, monkeypatch):
     assert {o["id"]: o["ready"] for o in r.json()["options"]} == {"ollama": True, "groq": True}
 
 
-@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract not installed")
+@pytest.mark.skipif(not ocr_available(), reason="tesseract not installed")
 def test_scanned_image_goes_through_ocr():
     from PIL import Image, ImageDraw, ImageFont
 

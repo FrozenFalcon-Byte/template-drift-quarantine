@@ -11,12 +11,11 @@ of the page, origin top-left: {"text", "x0", "y0", "x1", "y1"}.
 from __future__ import annotations
 
 import io
-import shutil
 import subprocess
 import tempfile
 from typing import Any
 
-from .templates import PDFIUM_LOCK
+from .templates import PDFIUM_LOCK, tesseract_exe
 
 _OCR_DPI = 200
 
@@ -59,7 +58,7 @@ def _pdf_boxes(data: bytes, page: int):
 
 def _ocr_boxes(img) -> list[dict[str, Any]]:
     """Tesseract word boxes, joined into runs; a wide gap starts a new run (label | value)."""
-    exe = shutil.which("tesseract")
+    exe = tesseract_exe()
     if exe is None:
         return []
     W, H = img.size
@@ -68,7 +67,7 @@ def _ocr_boxes(img) -> list[dict[str, Any]]:
         img.convert("L").save(path)
         try:
             tsv = subprocess.run([exe, path, "stdout", "--psm", "6", "tsv"], capture_output=True,
-                                 text=True, timeout=120, check=True).stdout
+                                 text=True, encoding="utf-8", errors="replace", timeout=120, check=True).stdout
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             return []
     runs: list[dict[str, Any]] = []

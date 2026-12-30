@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -132,8 +133,23 @@ def _load_image(filename: str, data: bytes):
     return img
 
 
+def tesseract_exe() -> str | None:
+    """The Tesseract binary: TDQ_TESSERACT, then PATH, then the Windows installer's default folders."""
+    if os.environ.get("TDQ_TESSERACT"):
+        return os.environ["TDQ_TESSERACT"]
+    exe = shutil.which("tesseract")
+    if exe or os.name != "nt":
+        return exe
+    for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", ""),
+                 os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")):
+        cand = os.path.join(base, "Tesseract-OCR", "tesseract.exe")
+        if base and os.path.isfile(cand):
+            return cand
+    return None
+
+
 def ocr_available() -> bool:
-    return shutil.which("tesseract") is not None
+    return tesseract_exe() is not None
 
 
 def _ocr_images(filename: str, images: list) -> str:
@@ -142,9 +158,9 @@ def _ocr_images(filename: str, images: list) -> str:
     preserve_interword_spaces keeps the wide gap between a label and its value,
     so `Label    value` rows survive into the normaliser.
     """
-    exe = shutil.which("tesseract")
+    exe = tesseract_exe()
     if exe is None:
-        raise UploadError(f"{filename}: needs OCR, but Tesseract is not installed (brew install tesseract)")
+        raise UploadError(f"{filename}: needs OCR, but Tesseract is not installed (see README: Run)")
     pages = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, img in enumerate(images):
@@ -152,7 +168,8 @@ def _ocr_images(filename: str, images: list) -> str:
             img.convert("L").save(path)
             try:
                 out = subprocess.run([exe, path, "stdout", "--psm", "6", "tsv"],
-                                     capture_output=True, text=True, timeout=120, check=True)
+                                     capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                     timeout=120, check=True)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
                 raise UploadError(f"{filename}: OCR failed on page {i + 1}") from exc
             pages.append(_layout_from_tsv(out.stdout))

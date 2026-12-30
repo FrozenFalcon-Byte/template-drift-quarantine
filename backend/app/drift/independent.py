@@ -114,7 +114,7 @@ def check(doc_type: str, r: Redesign, truth: dict[str, str | None]) -> tuple[dic
 def generate_corpus(llm: Any, doc_type: str, n: int, out: Path, seed: int = 0) -> list[IndependentDoc]:
     """Ask `llm` (an OpenRouterLLM) for `n` verified redesigns; appends to `out` and resumes."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    kept = [IndependentDoc(**json.loads(x)) for x in out.read_text().splitlines()] if out.exists() else []
+    kept = [IndependentDoc(**json.loads(x)) for x in out.read_text(encoding="utf-8").splitlines()] if out.exists() else []
     have = {d.key for d in kept}
     rejects = out.with_suffix(".rejected.jsonl")
     rng = random.Random(f"independent:{doc_type}:{seed}")
@@ -127,23 +127,23 @@ def generate_corpus(llm: Any, doc_type: str, n: int, out: Path, seed: int = 0) -
         try:
             r: Redesign = llm.structured(SYSTEM, build_prompt(doc_type, doc.render(), brief), Redesign)
         except Exception as exc:  # noqa: BLE001 - one bad call should not stop the corpus
-            with rejects.open("a") as f:
+            with rejects.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"key": key, "error": str(exc)[:300]}) + "\n")
             print(f"{key:26} error  {str(exc)[:100]}", flush=True)
             continue
         labels, problems = check(doc_type, r, doc.truth)
         if problems:
-            with rejects.open("a") as f:
+            with rejects.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"key": key, "brief": brief, "problems": problems, "document": r.document}) + "\n")
             print(f"{key:26} reject {problems[0][:90]}", flush=True)
             continue
         item = IndependentDoc(key, doc_type, brief, r.document, doc.truth, labels, r.changes, llm.model)
         kept.append(item)
-        with out.open("a") as f:
+        with out.open("a", encoding="utf-8") as f:
             f.write(json.dumps(asdict(item)) + "\n")
         print(f"{key:26} kept   {'; '.join(r.changes)[:90]}", flush=True)
     return kept
 
 
 def load(path: Path) -> list[IndependentDoc]:
-    return [IndependentDoc(**json.loads(x)) for x in path.read_text().splitlines()] if path.exists() else []
+    return [IndependentDoc(**json.loads(x)) for x in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []

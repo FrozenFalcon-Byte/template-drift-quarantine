@@ -39,7 +39,7 @@ def main() -> None:
     slug = llm.model.replace("/", "_").replace(":", "_")
     out = ROOT / "data" / "remap-eval" / f"{slug}-seed{args.seed}.jsonl"
     summary = run(llm, args.n, out, args.seed, args.types, args.pause)
-    out.with_suffix(".json").write_text(json.dumps(summary, indent=2))
+    out.with_suffix(".json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "per_scenario"}, indent=2))
 
 
